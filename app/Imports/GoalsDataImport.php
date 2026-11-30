@@ -5,6 +5,7 @@ namespace App\Imports;
 use App\Models\Appraisal;
 use App\Models\ApprovalLayer;
 use App\Models\Employee;
+use App\Support\ImportErrorLog;
 use Exception;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -383,10 +384,22 @@ class GoalsDataImport implements SkipsEmptyRows, ToModel, WithHeadingRow, WithVa
 
         $this->logFailedRows();
 
+        // Hanya simpan employee_id + pesan error (yang ditampilkan di modal).
+        // Baris lengkap (termasuk form_data) sudah tercatat di log; menyimpannya
+        // di sini membuat kolom TEXT (64KB) overflow saat banyak karyawan gagal.
+        $detailError = collect($this->detailError)
+            ->map(fn ($e) => [
+                'employee_id' => $e['employee_id'] ?? null,
+                'employee_name' => $e['employee_name'] ?? null,
+                'error' => $e['error'] ?? null,
+            ])
+            ->values()
+            ->all();
+
         DB::table('goals_import_transactions')->insert([
             'success' => $this->successCount,
             'error' => $this->errorCount,
-            'detail_error' => $this->detailError ? json_encode($this->detailError) : null,
+            'detail_error' => ImportErrorLog::encode($detailError),
             'file_uploads' => $filePathWithoutPublic,
             'submit_by' => Auth::id(),
             'created_at' => now(),
