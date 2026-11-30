@@ -83,7 +83,7 @@
                                 </tr>
                                 <!--Modal Info-->
                                 <div class="modal fade" id="modalInfo{{$index}}" tabindex="-1" aria-labelledby="modalInfoLabel" aria-hidden="true">
-                                  <div class="modal-dialog modal-dialog-centered">
+                                  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
                                     <div class="modal-content">
                                       <div class="modal-header">
                                         <h5 class="modal-title" id="modalInfoLabel">Goals Import Error Employee ID's</h5>
