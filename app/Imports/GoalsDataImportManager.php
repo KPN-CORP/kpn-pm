@@ -502,7 +502,7 @@ class GoalsDataImportManager implements ToModel, WithValidation, WithHeadingRow,
         DB::table('goals_import_transactions')->insert([
             'success' => $this->successCount,
             'error' => $this->errorCount,
-            'detail_error' => $this->detailError ? json_encode($this->detailError) : null,
+            'detail_error' => \App\Support\ImportErrorLog::encode($this->detailError),
             'file_uploads' => $filePathWithoutPublic,
             'submit_by' => Auth::id(),
             'created_at' => now(),

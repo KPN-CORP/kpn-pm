@@ -434,14 +434,20 @@ protected function normalizeCalcMethod(string $method): string
             fn ($item) => ($item['status'] ?? null) === 'ERROR'
         );
 
+        if (! empty($detailErrors)) {
+            Log::warning('Achievement import finished with errors.', [
+                'file' => $this->filePath,
+                'submit_by' => Auth::id(),
+                'rows' => array_values($detailErrors),
+            ]);
+        }
+
         AchievementImportTransaction::create([
             'success' => count($successEmployees),
 
             'error' => count($errorEmployees),
 
-            'detail_error' => !empty($detailErrors)
-                ? json_encode(array_values($detailErrors), JSON_PRETTY_PRINT)
-                : null,
+            'detail_error' => \App\Support\ImportErrorLog::encode($detailErrors),
 
             'file_uploads' => $this->filePath,
 
