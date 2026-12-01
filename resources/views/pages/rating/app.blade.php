@@ -567,7 +567,6 @@
 
 
                         Object.entries(countMap).forEach(([label, count]) => {
-                            const keyClass = `{{ $level }}`; // gunakan level sebagai bagian class
                             const formattedKey = label.replace(/\s+/g, ""); // match Blade: str_replace
 
                             // Update jumlah

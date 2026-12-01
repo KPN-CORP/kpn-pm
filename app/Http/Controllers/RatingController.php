@@ -496,7 +496,7 @@ class RatingController extends Controller
             $period = $this->appService->appraisalPeriod();
 
             // Get the KPI unit and calibration percentage
-            $kpiUnit = KpiUnits::with(['masterCalibration'])
+            $kpiUnit = KpiUnits::with(['masterCalibration' => fn ($q) => $q->where('period', $this->period)])
                 ->where('employee_id', $user)
                 ->where('status_aktif', 'T')
                 ->where('periode', $this->period)
@@ -709,7 +709,7 @@ class RatingController extends Controller
             $period = $this->appService->appraisalPeriod();
 
             // Get the KPI unit and calibration percentage
-            $kpiUnit = KpiUnits::with(['masterCalibration'])
+            $kpiUnit = KpiUnits::with(['masterCalibration' => fn ($q) => $q->where('period', $this->period)])
                 ->where('employee_id', $user)
                 ->where('status_aktif', 'T')
                 ->where('periode', $this->period)
@@ -939,7 +939,7 @@ class RatingController extends Controller
         try {
 
             // Get the KPI unit and calibration percentage
-            $kpiUnit = KpiUnits::with(['masterCalibration'])->where('employee_id', $this->user)->where('status_aktif', 'T')->where('periode', $this->period)->first();
+            $kpiUnit = KpiUnits::with(['masterCalibration' => fn ($q) => $q->where('period', $this->period)])->where('employee_id', $this->user)->where('status_aktif', 'T')->where('periode', $this->period)->first();
 
             $masterRating = MasterRating::select('id_rating_group', 'parameter', 'value', 'min_range', 'max_range')
                 ->where('id_rating_group', $kpiUnit->masterCalibration->id_rating_group)
