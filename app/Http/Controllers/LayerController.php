@@ -25,6 +25,7 @@ use App\Models\Calibration;
 use App\Models\EmployeeAppraisal;
 use App\Models\Goal;
 use App\Services\AppService;
+use App\Services\ApprovalLayerImportService;
 use Carbon\Carbon;
 use Exception;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -295,14 +296,34 @@ class LayerController extends Controller
     }
 
     function updatelayer(Request $req) {
-        $employeeId = $req->input('employee_id');
-        $nikApps = $req->input('nik_app');
+        $employeeId = (string) $req->input('employee_id');
+        // Select yang kosong dibuang dan layer diberi nomor ulang 1..n, supaya
+        // tidak ada celah layer (dulu layer kosong di tengah tetap menambah nomor).
+        $nikApps = array_values(array_filter(array_map('strval', (array) $req->input('nik_app', [])), fn ($id) => trim($id) !== ''));
         $jumlahNikApp = count($nikApps);
         $userId = Auth::id();
 
-        $approvalRequest = Goal::select('id')->where('employee_id', $employeeId)->first();
+        // Jangan pernah menghapus layer tanpa pengganti yang valid.
+        $layerError = null;
+        if ($employeeId === '' || $jumlahNikApp === 0) {
+            $layerError = 'Minimal Layer 1 harus diisi.';
+        } elseif ($jumlahNikApp > ApprovalLayerImportService::MAX_LAYER) {
+            $layerError = 'Maksimal '.ApprovalLayerImportService::MAX_LAYER.' layer.';
+        } elseif (count(array_unique($nikApps)) !== $jumlahNikApp) {
+            $layerError = 'Approver yang sama dipilih di lebih dari satu layer.';
+        } elseif (in_array($employeeId, $nikApps, true)) {
+            $layerError = 'Karyawan tidak boleh menjadi approver untuk dirinya sendiri.';
+        } elseif (Employee::whereIn('employee_id', $nikApps)->whereNull('deleted_at')->distinct()->count('employee_id') !== $jumlahNikApp) {
+            $layerError = 'Ada approver yang tidak ditemukan atau sudah tidak aktif.';
+        }
 
-        $approvalLayersToDelete = ApprovalLayer::where('employee_id', $employeeId)->get();
+        if ($layerError) {
+            return redirect()->route('layer')->with('layer_import_errors', ["Layer {$employeeId} tidak diubah: {$layerError}"]);
+        }
+
+        DB::transaction(function () use ($employeeId, $nikApps, $jumlahNikApp, $userId) {
+
+        $approvalLayersToDelete = ApprovalLayer::where('employee_id', $employeeId)->lockForUpdate()->get();
 
         foreach ($approvalLayersToDelete as $layer) {
             ApprovalLayerBackup::create([
@@ -339,24 +360,26 @@ class LayerController extends Controller
                     if ($cekApprovalRequest->isNotEmpty()) {
                         $approvalRequestIds = $cekApprovalRequest->pluck('id');
                 
-                        DB::transaction(function() use ($employeeId, $approverId, $approvalRequestIds) {
-                            ApprovalRequest::where('category', $this->category)
-                                           ->where('employee_id', $employeeId)
-                                           ->where('status', ['pending', 'sendback'])
-                                           ->update([
-                                               'current_approval_id' => $approverId,
-                                               'updated_by' => null,
-                                               'updated_at' => null
-                                           ]);
-                
-                            Approval::whereIn('request_id', $approvalRequestIds)
-                                    ->delete();
-                        });
+                        ApprovalRequest::where('category', $this->category)
+                                       ->where('employee_id', $employeeId)
+                                       ->where('status', ['pending', 'sendback'])
+                                       ->update([
+                                           'current_approval_id' => $approverId,
+                                           'updated_by' => null,
+                                           'updated_at' => null
+                                       ]);
+
+                        Approval::whereIn('request_id', $approvalRequestIds)
+                                ->delete();
                     }
                 }
             }
             $layer++;
         }
+
+        });
+
+        Log::info('Layer updated', ['employee_id' => $employeeId, 'approvers' => $nikApps]);
 
         Alert::success('Success');
         return redirect()->intended(route('layer', absolute: false));
@@ -368,57 +391,35 @@ class LayerController extends Controller
             'excelFile' => 'required|mimes:xlsx,xls,csv'
         ]);
         
-        // Muat file Excel ke dalam array
-        $rows = Excel::toArray([], $request->file('excelFile'));
-        $data = $rows[0]; // Ambil sheet pertama
-        $employeeIds = [];
+        // Seluruh file divalidasi dulu; layer baru diganti (dalam satu transaksi)
+        // hanya kalau tidak ada satu error pun. Lihat ApprovalLayerImportService.
+        $service = new ApprovalLayerImportService();
+        $sheets = Excel::toArray([], $request->file('excelFile'));
+        $parsed = $service->parse($sheets[0] ?? []);
 
-        // Mulai dari indeks 1 untuk mengabaikan header
-        for ($i = 1; $i < count($data); $i++) {
-            $employeeIds[] = $data[$i][0];
+        if ($parsed['errors']) {
+            Log::warning('Layer import rejected', [
+                'file' => $request->file('excelFile')->getClientOriginalName(),
+                'errors' => array_slice($parsed['errors'], 0, 50),
+                'error_count' => count($parsed['errors']),
+            ]);
+
+            return back()->with('layer_import_errors', $parsed['errors']);
         }
 
-        $employeeIds = array_unique($employeeIds);
+        $result = $service->apply($parsed['layers'], Auth::id());
 
-        // Ambil employee_ids dari data
-        //$employeeIds = array_unique(array_column($data, 'employee_id'));
+        Log::info('Layer import applied', $result + [
+            'file' => $request->file('excelFile')->getClientOriginalName(),
+            'fixed_ids' => $parsed['fixed_ids'],
+        ]);
 
-        if (!empty($employeeIds)) {
-            // Backup data sebelum menghapus
-            $approvalLayersToDelete = ApprovalLayer::whereIn('employee_id', $employeeIds)->get();
-
-            foreach ($approvalLayersToDelete as $layer) {
-                ApprovalLayerBackup::create([
-                    'employee_id' => $layer->employee_id,
-                    'approver_id' => $layer->approver_id,
-                    'layer' => $layer->layer,
-                    'updated_by' => $layer->updated_by,
-                    'created_at' => $layer->created_at,
-                    'updated_at' => $layer->updated_at,
-                ]);
-            }
-            // Hapus data lama
-            ApprovalLayer::whereIn('employee_id', $employeeIds)->delete();
-        }
-        $userId = Auth::id();
-        // Import data baru
-        //Excel::import(new ApprovalLayerImport, $request->file('excelFile'));
-        // Excel::import(new ApprovalLayerImport($userId), $request->file('excelFile'));
-
-        // return back()->with('success', 'Data imported successfully.');
-        $import = new ApprovalLayerImport($userId);
-        Excel::import($import, $request->file('excelFile'));
-
-        // Ambil ID karyawan yang memiliki layer lebih dari 6
-        $invalidEmployees = $import->getInvalidEmployees();
-
-        // Format pesan umpan balik
-        $message = 'Data imported successfully.';
-        if (!empty($invalidEmployees)) {
-            $message .= '\nThe following employee IDs have layers greater than 6 and were not imported: \n' . implode(', ', $invalidEmployees);
+        $message = "Layer {$result['employees']} karyawan berhasil diimport ({$result['inserted']} baris).";
+        if ($parsed['fixed_ids']) {
+            $message .= " {$parsed['fixed_ids']} ID tanpa angka 0 di depan sudah dikoreksi otomatis.";
         }
 
-        return back()->with('success', $message);
+        return back()->with('layer_import_success', $message);
     }
 
     public function show(Request $request)

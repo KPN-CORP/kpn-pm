@@ -6,7 +6,33 @@
 @section('content')
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <!-- Begin Page Content -->
-    <div class="container-fluid"> 
+    <div class="container-fluid">
+        @if (session('layer_import_success'))
+            <div class="alert alert-success alert-dismissible fade show" role="alert">
+                {{ session('layer_import_success') }}
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+            </div>
+        @endif
+        @if (session('layer_import_errors'))
+            @php
+                $layerErrors = session('layer_import_errors');
+            @endphp
+            <div class="alert alert-danger alert-dismissible fade show" role="alert">
+                <strong>Tidak ada layer yang diubah.</strong> Perbaiki file lalu import ulang ({{ count($layerErrors) }} masalah):
+                <ul class="mb-0 mt-2" style="max-height: 240px; overflow-y: auto;">
+                    @foreach (array_slice($layerErrors, 0, 100) as $layerError)
+                        <li>{{ $layerError }}</li>
+                    @endforeach
+                    @if (count($layerErrors) > 100)
+                        <li>… dan {{ count($layerErrors) - 100 }} masalah lainnya.</li>
+                    @endif
+                </ul>
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+            </div>
+        @endif
+        @if (isset($errors) && $errors->has('excelFile'))
+            <div class="alert alert-danger">{{ $errors->first('excelFile') }}</div>
+        @endif
         <div class="row">
             <div class="col-lg">
                 <div class="mb-3 text-end">
