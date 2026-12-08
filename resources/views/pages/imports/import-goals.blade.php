@@ -58,7 +58,7 @@
                             @foreach ($goals_imports as $index => $import)
                                 <tr>
                                     <td class="text-center" style="width:5%">{{ $index + 1 }}</td>
-                                    <td>{{ \Carbon\Carbon::parse($import->created_at)->format('d-m-Y H:i') }}</td>
+                                    <td data-order="{{ \Carbon\Carbon::parse($import->created_at)->format('Y-m-d H:i:s') }}">{{ \Carbon\Carbon::parse($import->created_at)->format('d-m-Y H:i') }}</td>
                                     <td>
                                         Success : {{$import->success}}
                                         <!-- Icon Information: success dihitung per employee, bukan per baris excel -->
