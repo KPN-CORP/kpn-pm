@@ -17,9 +17,8 @@ use Illuminate\Validation\ValidationException;
 use Maatwebsite\Excel\Concerns\SkipsEmptyRows;
 use Maatwebsite\Excel\Concerns\ToModel;
 use Maatwebsite\Excel\Concerns\WithHeadingRow;
-use Maatwebsite\Excel\Concerns\WithValidation;
 
-class GoalsDataImport implements SkipsEmptyRows, ToModel, WithHeadingRow, WithValidation
+class GoalsDataImport implements SkipsEmptyRows, ToModel, WithHeadingRow
 {
     public $successCount = 0; // Hitungan data berhasil
 
@@ -30,6 +29,10 @@ class GoalsDataImport implements SkipsEmptyRows, ToModel, WithHeadingRow, WithVa
     public $employeesData = []; // Untuk menyimpan semua data berdasarkan employee_id
 
     public $detailError = [];
+
+    // employee_id yang punya baris gagal validasi; goal karyawan ini tidak disimpan
+    // agar goal lama tidak diganti dengan KPI yang tidak lengkap
+    public $failedEmployees = [];
 
     public function __construct($filePath)
     {
@@ -58,6 +61,31 @@ class GoalsDataImport implements SkipsEmptyRows, ToModel, WithHeadingRow, WithVa
                 }
 
                 $headersChecked = true;
+            }
+
+            // Kolom wajib kosong/tidak valid: tandai baris gagal, lanjut ke baris berikutnya
+            $requiredCheck = Validator::make($row, $this->rules());
+
+            if ($requiredCheck->fails()) {
+                $message = 'Required column(s) empty or invalid: '.implode(', ', $requiredCheck->errors()->keys()).
+                    (empty($row['kpi']) ? '' : ' (KPI: '.$row['kpi'].')');
+                Log::info('Row skipped. '.$message, ['employee_id' => $row['employee_id'] ?? null]);
+
+                $this->detailError[] = [
+                    ...$row,
+                    'error' => $message,
+                ];
+
+                $employeeId = $row['employee_id'] ?? null;
+
+                if (empty($employeeId)) {
+                    $this->errorCount++;
+                } elseif (! isset($this->failedEmployees[$employeeId])) {
+                    $this->failedEmployees[$employeeId] = true;
+                    $this->errorCount++;
+                }
+
+                return;
             }
 
             $validate = Validator::make($row, [
@@ -187,6 +215,13 @@ class GoalsDataImport implements SkipsEmptyRows, ToModel, WithHeadingRow, WithVa
         ksort($this->employeesData, SORT_NUMERIC);
 
         foreach ($this->employeesData as $employeeId => $data) {
+
+            // Sudah dihitung & dicatat errornya di model()
+            if (isset($this->failedEmployees[$employeeId])) {
+                Log::info("Employee ID: $employeeId skipped because some rows failed validation.");
+
+                continue;
+            }
 
             DB::beginTransaction();
 
