@@ -204,9 +204,10 @@
                         <div class="mb-3">
                             <label class="form-label" for="filter_year">{{ __('Year') }}</label>
                             <select name="filter_year" id="filter_year" class="form-select">
-                                <option value="">{{ __('select all') }}</option>
-                                <option value="2024" {{ $filterInputs['filter_year'] == '2024' ? 'selected' : '' }}>2024</option>
-                                <option value="2025" {{ $filterInputs['filter_year'] == '2025' ? 'selected' : '' }}>2025</option>
+                                <option value="">{{ __('Current period') }}</option>
+                                @foreach ($years as $year)
+                                    <option value="{{ $year }}" {{ (string) $filterInputs['filter_year'] === (string) $year ? 'selected' : '' }}>{{ $year }}</option>
+                                @endforeach
                             </select>
                         </div>
                     </div>

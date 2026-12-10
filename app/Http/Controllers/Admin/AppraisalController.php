@@ -90,6 +90,18 @@ class AppraisalController extends Controller
      * ================================ */
     $groupCompanies = $this->getGroupCompanies();
 
+    // Pilihan tahun: semua periode yang punya data appraisal + periode aktif.
+    $years = Appraisal::query()
+        ->whereNotNull('period')
+        ->distinct()
+        ->pluck('period')
+        ->push($this->appService->appraisalPeriod())
+        ->filter()
+        ->map(fn ($y) => (string) $y)
+        ->unique()
+        ->sortDesc()
+        ->values();
+
 
     $companies = $this->getDistinctCompany(
         'company_name',
@@ -138,6 +150,7 @@ class AppraisalController extends Controller
         'layerBody',
         'filterInputs',
         'groupCompanies',
+        'years',
         'companies',
         'units',
         'locations',
