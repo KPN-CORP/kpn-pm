@@ -97,5 +97,6 @@
     "Waiting for revision": "Menunggu revisi",
     "Fully approved": "Disetujui sepenuhnya",
     "In progress": "Sedang berjalan",
-    "Goals were auto-approved after the PA form was submitted, so no further approval step is recorded.": "Target disetujui otomatis setelah form PA disubmit, sehingga tidak ada tahap persetujuan lanjutan yang tercatat."
+    "Goals were auto-approved after the PA form was submitted, so no further approval step is recorded.": "Target disetujui otomatis setelah form PA disubmit, sehingga tidak ada tahap persetujuan lanjutan yang tercatat.",
+    "Review Period / Calc Method not set, achievement cannot be filled": "Review Period / Calc Method belum diisi, achievement tidak bisa diinput"
 }

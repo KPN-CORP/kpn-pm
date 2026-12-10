@@ -98,6 +98,8 @@
             $uom = is_null($data['custom_uom'] ?? null) ? ($data['uom'] ?? '-') : $data['custom_uom'];
             $actual = is_scalar($data['actual'] ?? null) ? $data['actual'] : 0;
             $percent = (float) ($data['achievement_percent'] ?? 0);
+            // Review Period / Calc Method kosong: tracking tidak bisa diisi (server juga mengabaikan inputnya)
+            $canTrack = \App\Services\KPIService::canTrackAchievement($data);
         @endphp
         <div class="kpi-review-card mb-3 p-3 {{ $loop->even ? 'bg-light-subtle' : 'bg-white' }}"
             data-kpi-index="{{ $index }}"
@@ -158,7 +160,11 @@
                             <h6 class="fw-bold text-dark mb-1 fs-6">{{ __('Achievement Tracking') }}</h6>
                             <span class="text-muted d-block" style="font-size: 0.7rem;"><i class="ri-information-line align-middle me-1"></i>Max upload file: 2MB</span>
                         </div>
-                        <span class="text-success fw-bold mb-1"><i class="ri-check-line"></i> {{ __('Editable') }}</span>
+                        @if ($canTrack)
+                            <span class="text-success fw-bold mb-1"><i class="ri-check-line"></i> {{ __('Editable') }}</span>
+                        @else
+                            <span class="text-danger fw-bold mb-1 text-end" style="font-size: 0.8rem;"><i class="ri-lock-line"></i> {{ __('Review Period / Calc Method not set, achievement cannot be filled') }}</span>
+                        @endif
                     </div>
                 @else
                     <h6 class="fw-bold text-uppercase kpi-label">{{ __('Achievement Tracking') }}</h6>
@@ -168,7 +174,7 @@
                         @php
                             $value = $data['ach'][$monthNum] ?? null;
                             $file = $data['ach_file'][$monthNum] ?? null;
-                            $isTracked = \App\Services\KPIService::isTrackedMonth($monthNum, $data['review_period'] ?? null);
+                            $isTracked = \App\Services\KPIService::isEditableMonth($monthNum, $data);
                             $fileId = "ach-file-{$formIndex}-{$index}-{$monthNum}";
                         @endphp
                         <div>
