@@ -145,7 +145,7 @@ class KPIService
 
             if (is_array($saved)) {
                 foreach ($months as $month => $value) {
-                    if (self::isTrackedMonth($month, $kpi['review_period'] ?? null)) {
+                    if (self::isEditableMonth($month, $kpi)) {
                         $months[$month] = self::cleanMonthValue($saved[$month] ?? null);
                     }
                 }
@@ -182,7 +182,7 @@ class KPIService
 
             if (is_array($saved)) {
                 foreach ($months as $month => $value) {
-                    if (self::isTrackedMonth($month, $kpi['review_period'] ?? null)) {
+                    if (self::isEditableMonth($month, $kpi)) {
                         $months[$month] = is_string($saved[$month] ?? null) && $saved[$month] !== '' ? $saved[$month] : null;
                     }
                 }
@@ -202,6 +202,22 @@ class KPIService
         $period = (int) $reviewPeriod;
 
         return $period <= 1 || $month % $period === 0;
+    }
+
+    /**
+     * Achievement tracking KPI hanya bisa diisi kalau Review Period dan Calc Method sudah diset di goal.
+     */
+    public static function canTrackAchievement(array $kpi): bool
+    {
+        return !empty($kpi['review_period']) && !empty($kpi['calculation_method']);
+    }
+
+    /**
+     * Bulan yang bisa diisi user untuk KPI ini: KPI bisa di-track dan bulan sesuai review period.
+     */
+    public static function isEditableMonth(int $month, array $kpi): bool
+    {
+        return self::canTrackAchievement($kpi) && self::isTrackedMonth($month, $kpi['review_period'] ?? null);
     }
 
     private static function cleanMonthValue($value): ?string
@@ -313,7 +329,7 @@ class KPIService
 
         foreach ($goalData ?? [] as $index => $kpi) {
             for ($month = 1; $month <= 12; $month++) {
-                if (!self::isTrackedMonth($month, $kpi['review_period'] ?? null)) {
+                if (!self::isEditableMonth($month, $kpi)) {
                     continue;
                 }
 
