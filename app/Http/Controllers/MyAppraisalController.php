@@ -365,7 +365,13 @@ class MyAppraisalController extends Controller
             Session::flash('error', "Appraisal $period already initiated.");
             return redirect()->route('appraisals');
         }
-        
+
+        // Goal belum lengkap (Review Period / Calc Method kosong): appraisal belum boleh dibuat
+        if ($incomplete = KPIService::incompleteKpiMessage($goal)) {
+            Session::flash('error', $incomplete);
+            return redirect()->route('appraisals');
+        }
+
         $approval = ApprovalLayerAppraisal::select('approver_id')->where('employee_id', $request->id)->where('layer_type', 'manager')->where('layer', 1)->first();
   
         if (!$approval) {
@@ -436,6 +442,10 @@ class MyAppraisalController extends Controller
 
             if (!$goals) {
                 return back()->withErrors(['message' => 'Goal not found for selected employee and period.']);
+            }
+
+            if ($incomplete = KPIService::incompleteKpiMessage($goals)) {
+                return redirect('appraisals')->with('error', $incomplete);
             }
 
             // Achievement KPI dihitung dari tracking bulanan yang diisi user (default goal achievement)
@@ -768,6 +778,12 @@ class MyAppraisalController extends Controller
 
         // Achievement KPI dihitung dari tracking bulanan yang diisi user (default goal achievement)
         $goal = Goal::where('employee_id', $appraisal->employee_id)->where('period', $appraisal->period)->first();
+
+        // Draft boleh disimpan, submit ditolak selama Review Period / Calc Method goal belum lengkap
+        if ($goal && $submitStatus === 'Submitted' && ($incomplete = KPIService::incompleteKpiMessage($goal))) {
+            return redirect('appraisals')->with('error', $incomplete);
+        }
+
         if ($goal) {
             $tracking = KPIService::achievementTracking($goal, $formData);
             // File bulanan dasar = yang tersimpan di appraisal ini, lalu terapkan hapus/upload dari request
