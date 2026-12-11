@@ -483,6 +483,10 @@ public function getTeamData(Request $request)
 
         if ($goal) {
             $goalData = is_array($goal->form_data) ? $goal->form_data : json_decode($goal->form_data, true);
+            if ($incomplete = KPIService::incompleteKpiMessage($goal)) {
+                Session::flash('error', $incomplete);
+                return redirect()->route('appraisals-task');
+            }
             $goalData = KPIService::withAchievementTracking($goalData, KPIService::achievementTracking($goal), KPIService::achievementFiles($goal));
         } else {
             Session::flash('error', "Goal for $period are not found.");
@@ -1178,6 +1182,10 @@ public function getTeamData(Request $request)
 
             if (!$goals) {
                 throw new DomainException("No goals found for this period ($period).");
+            }
+
+            if ($incomplete = KPIService::incompleteKpiMessage($goals)) {
+                throw new DomainException($incomplete);
             }
 
             // Achievement KPI dari tracking bulanan yang diisi manager (default goal achievement), file dasar dari goal achievement

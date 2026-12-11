@@ -213,6 +213,28 @@ class KPIService
     }
 
     /**
+     * Pesan error kalau ada KPI goal yang Review Period / Calc Method-nya kosong, null kalau lengkap.
+     * Appraisal tidak boleh dibuat/disubmit sebelum admin melengkapi goal (import goals).
+     */
+    public static function incompleteKpiMessage(Goal $goal): ?string
+    {
+        $goalData = is_array($goal->form_data) ? $goal->form_data : json_decode($goal->form_data, true);
+
+        $missing = collect($goalData ?? [])
+            ->filter(fn ($kpi) => is_array($kpi) && !self::canTrackAchievement($kpi))
+            ->keys()
+            ->map(fn ($index) => 'KPI '.($index + 1))
+            ->values();
+
+        if ($missing->isEmpty()) {
+            return null;
+        }
+
+        return 'Review Period / Calc Method is not set for '.$missing->implode(', ')
+            .'. Please contact admin to complete the goal before submitting the appraisal.';
+    }
+
+    /**
      * Bulan yang bisa diisi user untuk KPI ini: KPI bisa di-track dan bulan sesuai review period.
      */
     public static function isEditableMonth(int $month, array $kpi): bool
