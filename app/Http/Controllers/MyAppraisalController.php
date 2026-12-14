@@ -119,10 +119,13 @@ class MyAppraisalController extends Controller
             });
             
             
-            $adjustByManager = $datas->first()->updatedBy ? 
-                ApprovalLayerAppraisal::where('approver_id', $datas->first()->updatedBy->employee_id)
-                    ->where('employee_id', $datas->first()->employee_id)
-                    ->first() : null;
+            // Belum ada appraisal (mis. periode yang difilter kosong): $datas->first() null
+            $firstRequest = $datas->first();
+            $adjustByManager = $firstRequest?->updatedBy
+                ? ApprovalLayerAppraisal::where('approver_id', $firstRequest->updatedBy->employee_id)
+                    ->where('employee_id', $firstRequest->employee_id)
+                    ->first()
+                : null;
 
             // Setelah data digabungkan, gunakan combineFormData untuk setiap jenis kontributor
             $formGroupData = $this->appService->formGroupAppraisal($user, 'Appraisal Form');
@@ -295,13 +298,13 @@ class MyAppraisalController extends Controller
             $parentLink = __('Appraisal');
             $link = __('My Appraisal');
 
-            $selectYear = ApprovalRequest::where('employee_id', $datas->first()->employee_id)->where('category', $this->category)->select('period')->distinct()
+            $selectYear = ApprovalRequest::where('employee_id', $user)->where('category', $this->category)->select('period')->distinct()
                 ->orderBy('period', 'desc')->get();
 
             $achievements = Achievements::where('employee_id', $user)->where('period', $period)->get();
 
             // View Cement only //
-            $viewAchievement = $employeeData->group_company == 'Cement' ? true : false;
+            $viewAchievement = isset($employeeData) && $employeeData->group_company == 'Cement';
             
             return view('pages.appraisals.my-appraisal', compact('data', 'link', 'parentLink', 'uomOption', 'typeOption', 'accessMenu', 'selectYear', 'adjustByManager', 'achievements', 'viewAchievement'));
 
