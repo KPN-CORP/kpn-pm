@@ -20,7 +20,7 @@ class KPIService
             return 0;
         }
 
-        return match ($method) {
+        return match (self::normalizeCalcMethod($method)) {
 
             'average' => self::calculateAverage($values, $reviewPeriod),
 
@@ -33,6 +33,30 @@ class KPIService
             'min' => min($values),
 
             default => 0,
+        };
+    }
+
+    /**
+     * Calc method ke value di resources/goal.json (average|sum|last|max|min).
+     * Import Goals dulu menyimpan teks Excel apa adanya (label: "Max", "Last Value", "Sum/Total"),
+     * sehingga label dan hitungan gagal. Nilai yang tidak dikenal dikembalikan dalam huruf kecil,
+     * kosong menjadi null.
+     */
+    public static function normalizeCalcMethod($method): ?string
+    {
+        $method = strtolower(trim((string) $method));
+
+        if ($method === '') {
+            return null;
+        }
+
+        return match ($method) {
+            'sum', 'sum/total', 'total'  => 'sum',
+            'average', 'avg'             => 'average',
+            'min', 'minimum'             => 'min',
+            'max', 'maximum'             => 'max',
+            'last', 'last value'         => 'last',
+            default                      => $method,
         };
     }
 

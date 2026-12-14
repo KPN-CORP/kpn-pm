@@ -179,7 +179,7 @@ class ReportController extends Controller
                 $kpi['achievement'] = round($achievementValue, 2);
 
                 $kpi['review_period_label'] = $reviewPeriodMap[$kpi['review_period'] ?? ''] ?? '-';
-                $kpi['calculation_method_label'] = $calculationMethodMap[$kpi['calculation_method'] ?? ''] ?? '-';
+                $kpi['calculation_method_label'] = $calculationMethodMap[KPIService::normalizeCalcMethod($kpi['calculation_method'] ?? null) ?? ''] ?? '-';
             }
 
             // inject ke item
@@ -670,7 +670,7 @@ class ReportController extends Controller
                 $kpi['actual'] = round($actual, 2);
                 $kpi['achievement'] = round($achievementValue, 2);
                 $kpi['review_period_label'] = $reviewPeriodMap[$kpi['review_period'] ?? ''] ?? '-';
-                $kpi['calculation_method_label'] = $calculationMethodMap[$kpi['calculation_method'] ?? ''] ?? '-';
+                $kpi['calculation_method_label'] = $calculationMethodMap[KPIService::normalizeCalcMethod($kpi['calculation_method'] ?? null) ?? ''] ?? '-';
             }
 
             $item->formData = $formData;

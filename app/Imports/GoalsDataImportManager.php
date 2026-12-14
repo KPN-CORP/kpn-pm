@@ -1,6 +1,7 @@
 <?php
 namespace App\Imports;
 
+use App\Services\KPIService;
 use App\Exports\InvalidGoalImport;
 use App\Models\Appraisal;
 use App\Models\ApprovalLayer;
@@ -172,7 +173,7 @@ class GoalsDataImportManager implements ToModel, WithValidation, WithHeadingRow,
                 'description' => $row['description'],
                 'type' => $row['type'],
                 'review_period' => $reviewPeriod,
-                'calculation_method' => $row['calculation_method'],
+                'calculation_method' => KPIService::normalizeCalcMethod($row['calculation_method'] ?? null), // simpan value (max), bukan label Excel (Max)
                 'custom_uom' => $custom_uom,
                 
             ];

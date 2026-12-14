@@ -105,7 +105,7 @@
             data-kpi-index="{{ $index }}"
             data-target="{{ (float) ($data['target'] ?? 0) }}"
             data-type="{{ $data['type'] ?? 'Higher Better' }}"
-            data-calc="{{ $data['calculation_method'] ?? 'last' }}"
+            data-calc="{{ \App\Services\KPIService::normalizeCalcMethod($data['calculation_method'] ?? null) ?? 'last' }}"
             data-review-period="{{ $data['review_period'] ?? '' }}">
             <div class="row g-3 mb-2">
                 <div class="col-md-5">

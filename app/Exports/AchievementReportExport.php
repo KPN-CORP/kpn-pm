@@ -78,7 +78,7 @@ class AchievementReportExport implements FromQuery, WithMapping, WithHeadings, W
             $achievement = $isEmptyAchievement ? 0 : app(KPIService::class)->achievement($actual, (float)($kpi['target'] ?? 0), $kpi['type'] ?? 'Higher Better');
 
             $reviewLabel = $reviewPeriodMap[$kpi['review_period'] ?? ''] ?? '-';
-            $calcLabel   = $calculationMethodMap[$kpi['calculation_method'] ?? ''] ?? '-';
+            $calcLabel   = $calculationMethodMap[KPIService::normalizeCalcMethod($kpi['calculation_method'] ?? null) ?? ''] ?? '-';
 
             $rows[] = [
                 $kpiIndex + 1,

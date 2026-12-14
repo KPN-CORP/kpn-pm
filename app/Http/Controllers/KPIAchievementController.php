@@ -191,7 +191,7 @@ class KPIAchievementController extends Controller
 
             // label mapping
             $formData[$i]['review_period_label'] = $mapLabel($reviewPeriodOption, $row['review_period'] ?? null);
-            $formData[$i]['calculation_method_label'] = $mapLabel($calculationMethodOption, $row['calculation_method'] ?? null);
+            $formData[$i]['calculation_method_label'] = $mapLabel($calculationMethodOption, KPIService::normalizeCalcMethod($row['calculation_method'] ?? null));
 
             // init month 1-12
             for ($m = 1; $m <= 12; $m++) {
@@ -550,7 +550,7 @@ class KPIAchievementController extends Controller
                 $formData[$i]['months'] = [];
 
                 $formData[$i]['review_period_label'] = $mapLabel($reviewPeriodOption, $row['review_period'] ?? null);
-                $formData[$i]['calculation_method_label'] = $mapLabel($calculationMethodOption, $row['calculation_method'] ?? null);
+                $formData[$i]['calculation_method_label'] = $mapLabel($calculationMethodOption, KPIService::normalizeCalcMethod($row['calculation_method'] ?? null));
 
                 foreach ($months as $num => $label) {
                     $formData[$i]['months'][$num] = [

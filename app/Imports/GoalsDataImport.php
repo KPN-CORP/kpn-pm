@@ -2,6 +2,7 @@
 
 namespace App\Imports;
 
+use App\Services\KPIService;
 use App\Models\Appraisal;
 use App\Models\ApprovalLayer;
 use App\Models\Employee;
@@ -176,7 +177,7 @@ class GoalsDataImport implements SkipsEmptyRows, ToModel, WithHeadingRow
                 'description' => $row['description'],
                 'type' => $row['type'],
                 'review_period' => $reviewPeriod,
-                'calculation_method' => $row['calculation_method'],
+                'calculation_method' => KPIService::normalizeCalcMethod($row['calculation_method'] ?? null), // simpan value (max), bukan label Excel (Max)
                 'custom_uom' => $custom_uom,
             ];
         } catch (Exception $e) {
