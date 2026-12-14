@@ -36,14 +36,20 @@ class KPIService
         };
     }
 
+    /**
+     * Harus sama dengan AppService::evaluate (rumus yang dipakai untuk konversi & skor rating),
+     * supaya persentase di form edit sama dengan hasil setelah submit.
+     */
     public static function achievement(float $actual, float $target, string $type)
     {
-        if ($target == 0) return 0;
-
         return match ($type) {
-            'Higher Better' => ($actual / $target) * 100,
-            'Lower Better'  => ($target / max($actual, 1)) * 100,
-            'Exact Value'   => $actual == $target ? 100 : 0,
+            'Higher Better' => $target == 0
+                ? ($actual > 0 ? 100 : 0)
+                : ($actual / $target) * 100,
+            'Lower Better'  => $target == 0
+                ? ($actual <= 0 ? 100 : 0)
+                : ($actual <= 0 ? 100 : (2 - ($actual / $target)) * 100),
+            'Exact Value'   => abs($actual - $target) < 0.000001 ? 100 : 0,
             default         => 0,
         };
     }

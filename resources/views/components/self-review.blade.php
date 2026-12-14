@@ -257,11 +257,14 @@
                     }
                 }
 
+                // Sama dengan AppService::evaluate (rumus skor rating)
                 function achievement(actual, target, type) {
-                    if (!target) return 0;
-                    if (type === 'Higher Better') return actual / target * 100;
-                    if (type === 'Lower Better') return target / Math.max(actual, 1) * 100;
-                    if (type === 'Exact Value') return actual === target ? 100 : 0;
+                    if (type === 'Higher Better') return !target ? (actual > 0 ? 100 : 0) : actual / target * 100;
+                    if (type === 'Lower Better') {
+                        if (!target) return actual <= 0 ? 100 : 0;
+                        return actual <= 0 ? 100 : (2 - actual / target) * 100;
+                    }
+                    if (type === 'Exact Value') return Math.abs(actual - target) < 0.000001 ? 100 : 0;
                     return 0;
                 }
 
