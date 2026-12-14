@@ -177,7 +177,12 @@ input[type=number] {
         @endphp
 
         @foreach ($formData as $index => $data)
-        <div class="card shadow-sm mb-4 border-0">
+        <div class="card shadow-sm mb-4 border-0 kpi-card"
+            data-index="{{ $index }}"
+            data-target="{{ is_numeric($data['target'] ?? null) ? (float) $data['target'] : 0 }}"
+            data-type="{{ $data['type'] ?? 'Higher Better' }}"
+            data-calc-method="{{ \App\Services\KPIService::normalizeCalcMethod($data['calculation_method'] ?? null) ?? 'last' }}"
+            data-review-period="{{ $data['review_period'] ?? '' }}">
             <div class="card-body p-3 p-md-4">
                 <input type="hidden" name="kpi_id[]" value="{{ $data['kpi_id'] ?? '' }}">
                 <input type="hidden" name="goal_id" value="{{ $id }}">
@@ -207,14 +212,14 @@ input[type=number] {
                             </div>
                             <div class="col-3 col-sm-3">
                                 <small class="fw-bold text-uppercase d-block kpi-label mb-1">Achievement</small>
-                                <span class="fw-bold text-dark d-block" style="font-size: 0.95rem;">
-                                    {{ number_format((float)($data['achievement'] ?? 0), 0) }}%
-                                </span>
                                 @php
-                                    $percent = (int) ($data['achievement'] ?? 0);
+                                    $percent = (float) ($data['achievement'] ?? 0);
                                 @endphp
+                                <span class="fw-bold text-dark d-block kpi-achievement-text" style="font-size: 0.95rem;">
+                                    {{ number_format($percent, 0) }}%
+                                </span>
                                 <div class="mini-progress">
-                                    <div class="mini-progress-bar bg-primary" data-width="{{ $percent }}%"></div>
+                                    <div class="mini-progress-bar bg-primary kpi-achievement-bar" style="width: {{ max(min($percent, 100), 0) }}%"></div>
                                 </div>
                             </div>
                         </div>
@@ -719,6 +724,13 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     });
 
+    // Hitung ulang achievement % saat nilai bulanan diubah (rumus sama dengan KPIService)
+    document.querySelectorAll('.kpi-card').forEach(card => {
+        card.querySelectorAll('.input-compact').forEach(input => {
+            input.addEventListener('input', () => recalcAchievement(card));
+        });
+    });
+
     const form = document.getElementById('achievementForm');
     if(form) {
         form.addEventListener('submit', function() {
@@ -728,5 +740,53 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 });
+
+function aggregateKpi(method, values, reviewPeriod) {
+    if (values.length === 0) return 0;
+    const sum = values.reduce((a, b) => a + b, 0);
+    switch (method) {
+        case 'average': {
+            const divisors = { 1: 12, 2: 6, 3: 4, 6: 2, 12: 1 };
+            const divisor = divisors[reviewPeriod] ?? values.length;
+            return divisor > 0 ? sum / divisor : 0;
+        }
+        case 'sum': return sum;
+        case 'last': return values[values.length - 1];
+        case 'max': return Math.max(...values);
+        case 'min': return Math.min(...values);
+        default: return 0;
+    }
+}
+
+function achievementPercent(actual, target, type) {
+    switch (type) {
+        case 'Higher Better':
+            return target == 0 ? (actual > 0 ? 100 : 0) : (actual / target) * 100;
+        case 'Lower Better':
+            return target == 0 ? (actual <= 0 ? 100 : 0) : (actual <= 0 ? 100 : (2 - actual / target) * 100);
+        case 'Exact Value':
+            return Math.abs(actual - target) < 0.000001 ? 100 : 0;
+        default:
+            return 0;
+    }
+}
+
+function recalcAchievement(card) {
+    const values = [];
+    card.querySelectorAll('.input-compact').forEach(input => {
+        const raw = input.value.replace(/,/g, '').trim();
+        if (raw !== '' && !isNaN(raw)) values.push(parseFloat(raw));
+    });
+
+    const target = parseFloat(card.dataset.target) || 0;
+    const reviewPeriod = parseInt(card.dataset.reviewPeriod, 10);
+    const actual = aggregateKpi(card.dataset.calcMethod, values, reviewPeriod);
+    const percent = values.length === 0 ? 0 : achievementPercent(actual, target, card.dataset.type);
+
+    const text = card.querySelector('.kpi-achievement-text');
+    const bar = card.querySelector('.kpi-achievement-bar');
+    if (text) text.textContent = Math.round(percent).toLocaleString('en-US') + '%';
+    if (bar) bar.style.width = Math.max(Math.min(percent, 100), 0) + '%';
+}
 </script>
 @endpush
