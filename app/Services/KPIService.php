@@ -45,6 +45,8 @@ class KPIService
     public static function normalizeCalcMethod($method): ?string
     {
         $method = strtolower(trim((string) $method));
+        // Diketik manual: "Sum / Total" = "Sum/Total", "Last  Value" = "Last Value"
+        $method = preg_replace(['/\s*\/\s*/', '/\s+/'], ['/', ' '], $method);
 
         if ($method === '') {
             return null;
