@@ -122,44 +122,31 @@ class AchievementDataImport implements ToCollection, WithHeadingRow, WithStartRo
         $kpiIndex    = null;
         $kpi         = null;
         $reviewPeriod = 1;
+        // KPI goal yang sama (nama/weightage/type) tapi Review Period / Calc Method-nya kosong
+        $incompleteGoalKpi = false;
 
         foreach ($formData as $indexForm => $item) {
             $goalKpi        = Str::of($item['kpi'] ?? '')->replaceMatches('/\s+/', ' ')->trim()->lower()->value();
-            $goalPeriod     = $this->mapReviewPeriod(trim(strtolower($item['review_period'] ?? '')));
-            $goalCalcMethod = $this->normalizeCalcMethod(trim(strtolower($item['calculation_method'] ?? '')));
             $goalWeightage  = trim((string)($item['weightage'] ?? ''));
             $goalType       = trim(strtolower($item['type'] ?? ''));
 
-            $isMatch =
-                $goalKpi        === $excelKpi &&
-                $goalPeriod     === $excelPeriod &&
-                $goalCalcMethod === $excelCalcMethod &&
-                $goalWeightage  === $excelWeightage &&
-                $goalType       === $excelType;
-
-            if (!$isMatch) {
+            if ($goalKpi !== $excelKpi || $goalWeightage !== $excelWeightage || $goalType !== $excelType) {
                 continue;
             }
 
-            // Validasi review_period
-            if (
-                !array_key_exists('review_period', $item)
-                || $item['review_period'] === null
-                || $item['review_period'] === ''
-            ) {
-                $message = sprintf(
-                    'Review Period not found. Employee ID: %s, KPI: %s',
-                    $employeeId,
-                    $kpiName
-                );
-                $this->transactions[] = [
-                    'status'      => 'ERROR',
-                    'employee_id' => $employeeId,
-                    'kpi'         => $kpiName,
-                    'message'     => $message,
-                ];
-                Log::error($message);
-                throw new \Exception($message);
+            // Goal belum lengkap: jangan dicocokkan dengan isian Excel. Dulu kosong vs kosong dianggap
+            // cocok (dan review period kosong dianggap Monthly), sehingga achievement tersimpan ke
+            // KPI yang tidak bisa dihitung.
+            if (!KPIService::canTrackAchievement($item)) {
+                $incompleteGoalKpi = true;
+                continue;
+            }
+
+            $goalPeriod     = $this->mapReviewPeriod(trim(strtolower($item['review_period'] ?? '')));
+            $goalCalcMethod = $this->normalizeCalcMethod(trim(strtolower($item['calculation_method'] ?? '')));
+
+            if ($goalPeriod !== $excelPeriod || $goalCalcMethod !== $excelCalcMethod) {
+                continue;
             }
 
             $kpiIndex    = $indexForm;
@@ -169,6 +156,18 @@ class AchievementDataImport implements ToCollection, WithHeadingRow, WithStartRo
         }
 
         Log::debug('Matched KPI', ['kpiIndex' => $kpiIndex, 'kpi' => $kpi]);
+
+        if ($kpiIndex === null && $incompleteGoalKpi) {
+            $message = "KPI '{$kpiName}': Review Period / Calculation Method pada goal masih kosong. Lengkapi goal terlebih dahulu (Import Goals) sebelum import achievement.";
+            Log::warning($message, ['employee_id' => $employeeId]);
+            $this->transactions[] = [
+                'status'      => 'ERROR',
+                'employee_id' => $employeeId,
+                'kpi'         => $kpiName,
+                'message'     => $message,
+            ];
+            continue;
+        }
 
         if ($kpiIndex === null || !$kpi) {
             Log::warning("KPI not found: {$kpiName} ({$employeeId})", [
@@ -223,14 +222,7 @@ class AchievementDataImport implements ToCollection, WithHeadingRow, WithStartRo
 
 protected function normalizeCalcMethod(string $method): string
 {
-    return match (strtolower(trim($method))) {
-        'sum', 'sum/total', 'total'  => 'sum',
-        'average', 'avg'             => 'average',
-        'min', 'minimum'             => 'min',
-        'max', 'maximum'             => 'max',
-        'last', 'last value'         => 'last',
-        default                      => strtolower(trim($method)),
-    };
+    return KPIService::normalizeCalcMethod($method) ?? '';
 }
 
     /**

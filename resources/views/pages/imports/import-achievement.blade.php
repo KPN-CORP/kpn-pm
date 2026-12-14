@@ -134,16 +134,18 @@
                     <form action="{{ route('importAchievement.submit') }}" method="POST" enctype="multipart/form-data">
                         @csrf
                         <div class="modal-body">
-                            {{-- <div class="row">
-                                <div class="col">
-                                    <div class="alert alert-info">
-                                        <strong>Notes:</strong>
-                                        <ul class="mb-0">
-                                            <li>Template Import Achievement can use from the File Export at menu Reports : <strong>Reports -> Detailed Goals -> Download</strong></li>
-                                        </ul>
-                                    </div>
-                                </div>
-                            </div> --}}
+                            {{-- Template = file export Achievement (AchievementReportExport): header baris 1-2, data mulai baris 3 --}}
+                            <div class="alert alert-info">
+                                <strong>Notes:</strong>
+                                <ul class="mb-0">
+                                    <li>Template Import Achievement uses the Achievement report file: <strong>Reports -> Select Report: Achievement -> Download</strong>. Fill in the Jan - Dec columns, then upload the file here.</li>
+                                </ul>
+                                @can('viewreport')
+                                    <a href="{{ route('admin.reports') }}" class="btn btn-sm btn-outline-primary mt-2" target="_blank">
+                                        <i class="ri-download-cloud-2-line me-1"></i> Open Reports
+                                    </a>
+                                @endcan
+                            </div>
                             <div class="form-group">
                                 <div class="form-group mb-3">
                                     <label for="year" class="fw-bold text-dark mb-2" style="font-size: 0.85rem;">Year Period</label>
