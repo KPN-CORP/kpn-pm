@@ -315,13 +315,16 @@ class ExportExcelController extends Controller
 
             foreach ($formData as $kpi) {
                 $kpiId = $kpi['kpi_id'] ?? null;
-                if (!$kpiId) continue;
 
-                $achievements = KPIAchievement::query()
-                    ->where('goal_id', $goal->id)
-                    ->where('kpi_id', $kpiId)
-                    ->get()
-                    ->keyBy('month');
+                // Goal lama / hasil import belum punya kpi_id (baru dibuat saat import achievement).
+                // KPI-nya tetap harus muncul di template, hanya belum punya achievement.
+                $achievements = $kpiId
+                    ? KPIAchievement::query()
+                        ->where('goal_id', $goal->id)
+                        ->where('kpi_id', $kpiId)
+                        ->get()
+                        ->keyBy('month')
+                    : collect();
 
                 $data->push((object)[
                     'employee_id' => $goal->employee_id,
