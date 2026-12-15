@@ -139,9 +139,17 @@
                 <div class="card-header bg-white border-bottom d-flex flex-column flex-md-row justify-content-between align-items-md-center py-2 gap-2">
                     <h5 class="m-0 fw-bold text-primary">Goals {{ $filterYear ?? $period }}</h5>
                     <div class="d-flex flex-wrap align-items-center gap-2">
+                        @if ($canImportGoals)
                         <button type="button" class="btn btn-sm btn-soft-primary fw-medium" data-bs-toggle="modal" data-bs-target="#importModal">
                             <i class="ri-upload-cloud-2-line me-1"></i> Import Goal
                         </button>
+                        @else
+                        <span class="d-inline-block" title="{{ __('Goal schedule is closed') }}">
+                            <button type="button" class="btn btn-sm btn-soft-primary fw-medium" disabled>
+                                <i class="ri-upload-cloud-2-line me-1"></i> Import Goal
+                            </button>
+                        </span>
+                        @endif
                         @if (count($tasks))
                         <form action="{{ route('team-goals.initiated') }}" method="POST" class="m-0">
                             @csrf
