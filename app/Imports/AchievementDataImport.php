@@ -116,7 +116,7 @@ class AchievementDataImport implements ToCollection, WithHeadingRow, WithStartRo
         $excelKpi        = Str::of($kpiName)->replaceMatches('/\s+/', ' ')->trim()->lower()->value();
         $excelPeriod     = $this->mapReviewPeriod(trim(strtolower($row['review_period'] ?? '')));
         $excelCalcMethod = $this->normalizeCalcMethod(trim(strtolower($row['calculation_method'] ?? '')));
-        $excelWeightage  = trim((string)($row['weightage'] ?? ''));
+        $excelWeightage  = $this->normalizeWeightage($row['weightage'] ?? null);
         $excelType       = trim(strtolower($row['type'] ?? ''));
 
         $kpiIndex    = null;
@@ -127,7 +127,7 @@ class AchievementDataImport implements ToCollection, WithHeadingRow, WithStartRo
 
         foreach ($formData as $indexForm => $item) {
             $goalKpi        = Str::of($item['kpi'] ?? '')->replaceMatches('/\s+/', ' ')->trim()->lower()->value();
-            $goalWeightage  = trim((string)($item['weightage'] ?? ''));
+            $goalWeightage  = $this->normalizeWeightage($item['weightage'] ?? null);
             $goalType       = trim(strtolower($item['type'] ?? ''));
 
             if ($goalKpi !== $excelKpi || $goalWeightage !== $excelWeightage || $goalType !== $excelType) {
@@ -218,6 +218,28 @@ class AchievementDataImport implements ToCollection, WithHeadingRow, WithStartRo
             ];
         }
     }
+}
+
+/**
+ * Samakan format weightage: 50, "50.00", "50%" dan 0.5 (sel Excel berformat persen) => "50".
+ * Minimum weightage goal adalah 5%, jadi nilai <= 1 pasti pecahan dari persen.
+ */
+protected function normalizeWeightage($weightage): string
+{
+    $raw    = trim((string) $weightage);
+    $number = str_replace(',', '.', trim(str_replace('%', '', $raw)));
+
+    if (!is_numeric($number)) {
+        return $raw;
+    }
+
+    $number = (float) $number;
+
+    if ($number > 0 && $number <= 1 && !str_contains($raw, '%')) {
+        $number *= 100;
+    }
+
+    return (string) round($number, 2);
 }
 
 protected function normalizeCalcMethod(string $method): string
@@ -489,6 +511,21 @@ protected function normalizeCalcMethod(string $method): string
             ->values();
 
         if ($successEmployeeIds->isEmpty()) {
+
+            // Tampilkan alasan sebenarnya (KPI belum lengkap / tidak cocok / bukan miliknya) kalau ada
+            $reasons = collect($this->transactions)
+                ->where('status', 'ERROR')
+                ->pluck('message')
+                ->filter()
+                ->unique();
+
+            if ($reasons->isNotEmpty()) {
+                $more = $reasons->count() - 3;
+
+                throw new \Exception(
+                    $reasons->take(3)->implode(' | ').($more > 0 ? " (+{$more} error lainnya)" : '')
+                );
+            }
 
             throw new \Exception(
                 'No matching employee data found. Please use your own achievement template.'
