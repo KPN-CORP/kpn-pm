@@ -8,6 +8,7 @@ document.addEventListener("DOMContentLoaded", function () {
     if (!document.getElementById("layerTable")) return;
 
     const $layerTable = $("#layerTable");
+    const $groupCompanyFilter = $("#layerGoalGroupCompanyFilter");
 
     // Halaman pertama dikirim bersama HTML (#layerInitialData).
     let initialData = null;
@@ -38,6 +39,7 @@ document.addEventListener("DOMContentLoaded", function () {
             // data yang sudah ada di HTML; sisanya lewat AJAX.
             const isDefaultView = data.start === 0 && data.length === 25
                 && !(data.search && data.search.value)
+                && !$groupCompanyFilter.val()
                 && data.order && data.order.length === 1
                 && data.order[0].column === 0 && data.order[0].dir === "asc";
             if (initialData && isDefaultView) {
@@ -49,6 +51,7 @@ document.addEventListener("DOMContentLoaded", function () {
             }
             initialData = null;
 
+            data.group_company = $groupCompanyFilter.val() || "";
             $.ajax({ url: $layerTable.data("url"), data: data, dataType: "json" })
                 .done(callback)
                 .fail(function (xhr) {
@@ -76,6 +79,8 @@ document.addEventListener("DOMContentLoaded", function () {
     // Kosongkan juga kotak search (browser bisa mengisi ulang nilai lama
     // saat tombol Back) supaya selalu sama dengan tabel.
     $('#customsearch').val(layerTable.search());
+
+    $groupCompanyFilter.on("change", () => layerTable.draw());
 
     let searchTimer;
     $("#customsearch").on("keyup", function () {

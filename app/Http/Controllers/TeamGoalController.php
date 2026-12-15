@@ -273,7 +273,9 @@ class TeamGoalController extends Controller
 
         $activeMainTab = in_array($request->input('tab'), ['goal', 'ach'], true) ? $request->input('tab') : null;
 
-        return view('pages.goals.team-goal', compact('data', 'tasks', 'notasks', 'noAchievements', 'link', 'parentLink', 'formData', 'uomOption', 'typeOption', 'reviewPeriodOption', 'calculationMethodOption', 'selectYear', 'period', 'activePeriod', 'goalList', 'goalCounts', 'goalStatus', 'achList', 'achCounts', 'achStatus', 'activeMainTab'));
+        $canImportGoals = Auth::user()->can('importgoals') || $this->goalScheduleOpen();
+
+        return view('pages.goals.team-goal', compact('data', 'tasks', 'notasks', 'noAchievements', 'link', 'parentLink', 'formData', 'uomOption', 'typeOption', 'reviewPeriodOption', 'calculationMethodOption', 'selectYear', 'period', 'activePeriod', 'canImportGoals', 'goalList', 'goalCounts', 'goalStatus', 'achList', 'achCounts', 'achStatus', 'activeMainTab'));
 
     }
 
@@ -1040,8 +1042,24 @@ class TeamGoalController extends Controller
         return response()->json(json_decode($uom, true));
     }
 
+    /** Schedule goals untuk periode berjalan sedang dibuka hari ini. */
+    private function goalScheduleOpen(): bool
+    {
+        $activePeriod = $this->appService->goalActivePeriod();
+
+        return $activePeriod && $activePeriod == $this->period;
+    }
+
     public function import(Request $request)
     {
+        // Import goals atasan mengikuti schedule goals, sama seperti Initiate / Revise di form.
+        // User dengan permission importgoals (diatur di Role) tidak dibatasi schedule.
+        $followSchedule = ! Auth::user()->can('importgoals');
+
+        if ($followSchedule && ! $this->goalScheduleOpen()) {
+            return back()->with('error', "The goal schedule for period {$this->period} is closed. You can no longer import goals.");
+        }
+
         // Validasi file
         $request->validate([
             'file' => 'required|file|mimes:xlsx,csv,xls',
@@ -1059,7 +1077,7 @@ class TeamGoalController extends Controller
         // Jalankan proses impor
         try {
             
-            $import = new GoalsDataImportManager($filePath, $this->user, $this->period);
+            $import = new GoalsDataImportManager($filePath, $this->user, $this->period, $followSchedule);
             Excel::import($import, $filePath);
             
             // Simpan data ke database setelah semua baris diproses

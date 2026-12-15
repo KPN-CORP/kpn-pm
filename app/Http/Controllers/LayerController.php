@@ -66,6 +66,11 @@ class LayerController extends Controller
             'parentLink' => 'Settings',
             'link' => 'Layers',
             'employees' => $employees,
+            // Hanya business unit yang boleh dilihat user (restriction role).
+            'groupCompanyOptions' => $this->layerQuery()
+                ->select('emp.group_company')
+                ->whereNotNull('emp.group_company')->where('emp.group_company', '!=', '')
+                ->distinct()->orderBy('emp.group_company')->pluck('group_company'),
             'initialData' => $this->dataTableInitialPage($request, self::LAYER_COLUMNS, fn ($sub) => $this->layerData($sub), [[0, 'asc']]),
         ]);
     }
@@ -167,6 +172,10 @@ class LayerController extends Controller
         return DataTables::query($this->layerQuery())
             ->addIndexColumn()
             ->filter(function ($q) use ($request) {
+                if ($groupCompany = $this->layerViewGroupCompany($request)) {
+                    $q->where('emp.group_company', $groupCompany);
+                }
+
                 $words = preg_split('/\s+/', trim((string) $request->input('search.value', '')), -1, PREG_SPLIT_NO_EMPTY);
                 foreach ($words as $word) {
                     $like = '%' . addcslashes($word, '%_\\') . '%';
@@ -471,17 +480,23 @@ class LayerController extends Controller
         $layerPeriod = AppraisalLayerPeriod::active();
         $available = AppraisalLayerPeriod::available();
         $viewPeriod = $this->layerViewPeriod($request);
+        $viewGroupCompany = $this->layerViewGroupCompany($request);
 
         $periodOptions = collect($available)->push($layerPeriod)->unique()->sortDesc()->values()->all();
 
         return view('pages.layers.layer-appraisal', [
             'parentLink' => 'Settings',
             'link' => 'Layers',
-            'initialData' => $this->dataTableInitialPage($request, self::LAYER_APPRAISAL_COLUMNS, fn ($sub) => $this->layerAppraisalData($sub), [], ['period' => $viewPeriod]),
+            'initialData' => $this->dataTableInitialPage($request, self::LAYER_APPRAISAL_COLUMNS, fn ($sub) => $this->layerAppraisalData($sub), [], ['period' => $viewPeriod, 'group_company' => $viewGroupCompany]),
             'layerPeriod' => $layerPeriod,
             'viewPeriod' => $viewPeriod,
             'isActivePeriod' => $viewPeriod === $layerPeriod,
             'periodOptions' => $periodOptions,
+            'viewGroupCompany' => $viewGroupCompany,
+            // Hanya business unit yang boleh dilihat user (restriction role).
+            'groupCompanyOptions' => $this->layerAppraisalQuery()
+                ->whereNotNull('group_company')->where('group_company', '!=', '')
+                ->distinct()->orderBy('group_company')->pluck('group_company'),
             // Peringatan "belum ada layer" mengacu ke layer manager; baris
             // peers/subordinate hasil Propose 360 saja belum cukup.
             'layerPeriodFilled' => ApprovalLayerAppraisal::where('layer_type', 'manager')->exists(),
@@ -499,6 +514,16 @@ class LayerController extends Controller
         $requested = (int) $request->input('period');
 
         return $requested && in_array($requested, AppraisalLayerPeriod::available(), true) ? $requested : $active;
+    }
+
+    /**
+     * Filter business unit dari ?group_company=. null = semua.
+     */
+    private function layerViewGroupCompany(Request $request): ?string
+    {
+        $value = $request->input('group_company');
+
+        return is_string($value) && $value !== '' ? $value : null;
     }
 
     /**
@@ -627,6 +652,10 @@ class LayerController extends Controller
         return DataTables::eloquent($query)
             ->addIndexColumn()
             ->filter(function ($q) use ($request, $searchable) {
+                if ($groupCompany = $this->layerViewGroupCompany($request)) {
+                    $q->where('group_company', $groupCompany);
+                }
+
                 $words = preg_split('/\s+/', trim((string) $request->input('search.value', '')), -1, PREG_SPLIT_NO_EMPTY);
                 foreach ($words as $word) {
                     $like = '%' . addcslashes($word, '%_\\') . '%';

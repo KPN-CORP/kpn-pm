@@ -52,7 +52,7 @@
             </div>
             <div class="col-md-auto">
                 {{-- Filter periode: ganti periode = muat ulang halaman dengan ?period=. Periode lalu hanya bisa dilihat. --}}
-                <form method="GET" action="{{ route('layer-appraisal') }}" class="mb-3">
+                <form method="GET" action="{{ route('layer-appraisal') }}" class="mb-3" id="layerFilterForm">
                     <div class="input-group">
                         <label class="input-group-text bg-white border-dark-subtle" for="layerPeriodFilter">Period</label>
                         <select class="form-select border-dark-subtle" id="layerPeriodFilter" name="period" onchange="this.form.submit()">
@@ -62,6 +62,18 @@
                         </select>
                     </div>
                 </form>
+            </div>
+            <div class="col-md-auto">
+                {{-- Filter business unit: tabel dimuat ulang lewat AJAX (layer-appraisal.js). Ikut form periode supaya pilihan tetap saat periode diganti. --}}
+                <div class="input-group mb-3">
+                    <label class="input-group-text bg-white border-dark-subtle" for="layerGroupCompanyFilter">Business Unit</label>
+                    <select class="form-select border-dark-subtle" id="layerGroupCompanyFilter" name="group_company" form="layerFilterForm" autocomplete="off">
+                        <option value="">All</option>
+                        @foreach ($groupCompanyOptions as $groupCompany)
+                            <option value="{{ $groupCompany }}" @selected($groupCompany === $viewGroupCompany)>{{ $groupCompany }}</option>
+                        @endforeach
+                    </select>
+                </div>
             </div>
         </div>
         <!-- Content Row -->

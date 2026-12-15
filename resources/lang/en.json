@@ -77,6 +77,7 @@
     "What is this?": "What is this?",
     "Goal Data Description": "Download the data of goals that are already initiated in the current period. Edit this file and re-import it to update existing goals.",
     "Goal Template Description": "Download a blank template for employees whose goals are not yet initiated. Fill it in and import it to create new goals.",
+    "Goal schedule is closed": "Goal schedule is closed",
     "Note Import Goal Data": "To update goals that are already initiated in the current period, use the <strong>Goal Data</strong> file.",
     "Note Import Goal Template": "To create goals for employees that are not yet initiated, use the <strong>Goal Template</strong> file.",
     "Note Import Goal Download Location": "Both files can be downloaded from the <strong>\":tab\"</strong> tab &rarr; <strong>:download</strong>.",
