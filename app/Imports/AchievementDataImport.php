@@ -39,6 +39,9 @@ class AchievementDataImport implements ToCollection, WithHeadingRow, WithStartRo
 
     protected array $allowedEmployeeIds = [];
 
+    /** KPI goal yang sudah terisi baris Excel sebelumnya: goal_id => [index KPI => true] */
+    protected array $matchedKpis = [];
+
     public function __construct(string $filePath, string $period, ?string $type = null)
     {
         $this->filePath = str_replace('public/', '', $filePath);
@@ -124,6 +127,7 @@ class AchievementDataImport implements ToCollection, WithHeadingRow, WithStartRo
         $reviewPeriod = 1;
         // KPI goal yang sama (nama/weightage/type) tapi Review Period / Calc Method-nya kosong
         $incompleteGoalKpi = false;
+        $candidates = [];
 
         foreach ($formData as $indexForm => $item) {
             $goalKpi        = Str::of($item['kpi'] ?? '')->replaceMatches('/\s+/', ' ')->trim()->lower()->value();
@@ -149,10 +153,14 @@ class AchievementDataImport implements ToCollection, WithHeadingRow, WithStartRo
                 continue;
             }
 
-            $kpiIndex    = $indexForm;
-            $kpi         = $item;
+            $candidates[$indexForm] = $item;
+        }
+
+        if ($candidates) {
+            $kpiIndex     = $this->pickKpiIndex($candidates, $row, $this->matchedKpis[$goal->id] ?? []);
+            $kpi          = $candidates[$kpiIndex];
             $reviewPeriod = $this->mapReviewPeriod($kpi['review_period']);
-            break; // aman break karena kombinasi 5 field sudah unik
+            $this->matchedKpis[$goal->id][$kpiIndex] = true;
         }
 
         Log::debug('Matched KPI', ['kpiIndex' => $kpiIndex, 'kpi' => $kpi]);
@@ -218,6 +226,30 @@ class AchievementDataImport implements ToCollection, WithHeadingRow, WithStartRo
             ];
         }
     }
+}
+
+/**
+ * Satu goal bisa punya beberapa KPI dengan nama, weightage, type, review period dan calc method
+ * yang sama (mis. dua "Improvement" 10%). Bedakan lewat deskripsi lalu target; kalau masih sama,
+ * ambil KPI yang belum terisi oleh baris Excel sebelumnya (urutan template = urutan goal).
+ */
+protected function pickKpiIndex(array $candidates, $row, array $used): int|string
+{
+    $text   = fn ($value) => Str::of((string) $value)->replaceMatches('/\s+/', ' ')->trim()->lower()->value();
+    $number = fn ($value) => is_numeric($value) ? (string) round((float) $value, 2) : $text($value);
+
+    $filters = [
+        fn ($item, $index) => $text($item['description'] ?? '') === $text($row['kpi_descriptions'] ?? ''),
+        fn ($item, $index) => $number($item['target'] ?? '') === $number($row['annual_target'] ?? ''),
+        fn ($item, $index) => !isset($used[$index]),
+    ];
+
+    foreach ($filters as $filter) {
+        // Filter yang tidak cocok dengan satu pun kandidat diabaikan (mis. deskripsi diubah user)
+        $candidates = array_filter($candidates, $filter, ARRAY_FILTER_USE_BOTH) ?: $candidates;
+    }
+
+    return array_key_first($candidates);
 }
 
 /**
