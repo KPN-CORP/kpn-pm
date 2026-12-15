@@ -16,6 +16,10 @@ document.addEventListener("DOMContentLoaded", function () {
             initialData = null;
         }
 
+        // Filter business unit; nilai awal = yang dipakai server untuk initialData.
+        const $groupCompanyFilter = $("#layerGroupCompanyFilter");
+        const initialGroupCompany = $groupCompanyFilter.val() || "";
+
         const layerAppraisalTable = $layerAppraisalTable.DataTable({
             processing: true,
             serverSide: true,
@@ -36,7 +40,8 @@ document.addEventListener("DOMContentLoaded", function () {
                 // yang sudah dikirim bersama HTML; sisanya lewat AJAX.
                 const isDefaultView = data.start === 0 && data.length === 25
                     && !(data.search && data.search.value)
-                    && !(data.order && data.order.length);
+                    && !(data.order && data.order.length)
+                    && ($groupCompanyFilter.val() || "") === initialGroupCompany;
                 if (initialData && isDefaultView) {
                     const json = initialData;
                     initialData = null;
@@ -48,6 +53,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
                 // Periode layer yang dilihat (filter Layer Period).
                 data.period = $layerAppraisalTable.data("period");
+                data.group_company = $groupCompanyFilter.val() || "";
                 $.ajax({ url: $layerAppraisalTable.data("url"), data: data, dataType: "json" })
                     .done(callback)
                     .fail(function (xhr) {
@@ -127,6 +133,8 @@ document.addEventListener("DOMContentLoaded", function () {
         // Kosongkan juga kotak search (browser bisa mengisi ulang nilai lama
         // saat tombol Back) supaya selalu sama dengan tabel.
         $('#customsearch').val(layerAppraisalTable.search());
+
+        $groupCompanyFilter.on("change", () => layerAppraisalTable.draw());
 
         let searchTimer;
         $("#customsearch").on("keyup", function () {

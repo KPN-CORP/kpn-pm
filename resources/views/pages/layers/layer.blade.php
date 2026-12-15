@@ -51,6 +51,18 @@
                 </div>
               </div>
             </div>
+            <div class="col-md-auto">
+                {{-- Filter business unit: tabel dimuat ulang lewat AJAX (layer.js) --}}
+                <div class="input-group mb-3">
+                    <label class="input-group-text bg-white border-dark-subtle" for="layerGoalGroupCompanyFilter">Business Unit</label>
+                    <select class="form-select border-dark-subtle" id="layerGoalGroupCompanyFilter" autocomplete="off">
+                        <option value="">All</option>
+                        @foreach ($groupCompanyOptions as $groupCompany)
+                            <option value="{{ $groupCompany }}">{{ $groupCompany }}</option>
+                        @endforeach
+                    </select>
+                </div>
+            </div>
         </div>
         <!-- Content Row -->
         <div class="row">
