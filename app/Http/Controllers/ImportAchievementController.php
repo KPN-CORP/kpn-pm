@@ -31,6 +31,12 @@ class ImportAchievementController extends Controller
 
     public function import(Request $request)
     {
+        // Selain import untuk diri sendiri / tim (My Goals, Task Box), ini import admin dari
+        // menu sidebar: bisa untuk karyawan mana pun, jadi wajib punya permission importgoals.
+        if (! in_array($request->input('type'), ['self', 'team'], true)) {
+            abort_unless(Auth::user()->can('importgoals'), 403);
+        }
+
         // Validasi file
         $request->validate([
             'file' => 'required|file|mimes:xlsx,csv,xls',

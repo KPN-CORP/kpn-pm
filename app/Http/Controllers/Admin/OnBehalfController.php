@@ -1025,6 +1025,10 @@ class OnBehalfController extends Controller
     
     public function store(Request $request): RedirectResponse
     {
+        if ($this->appService->hasEmptyCustomUom($request->uom, $request->custom_uom)) {
+            return back()->withInput()->withErrors(['error' => __('Please fill in the UoM for every KPI that uses "Other".')]);
+        }
+
         DB::beginTransaction();
         try {
             // Determine next approver and status

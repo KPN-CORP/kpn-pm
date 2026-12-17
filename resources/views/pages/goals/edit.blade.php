@@ -145,6 +145,8 @@
                                               placeholder="Enter UoM" 
                                               @if ($selectedUoM[$index] !== 'Other') 
                                                   style="display: none;" 
+                                              @else
+                                                  required
                                               @endif 
                                           >
                                       </div>

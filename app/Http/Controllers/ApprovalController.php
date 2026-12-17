@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Session;
 use Illuminate\Support\Str;
 use Exception;
 
@@ -26,6 +27,23 @@ class ApprovalController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
+        // Approve goal oleh atasan mengikuti schedule goals; dicek juga di sini supaya
+        // POST langsung / halaman yang sudah terbuka tidak menembus schedule.
+        $goalRequest = ApprovalRequest::with('employee')->where('form_id', $request->id)->firstOrFail();
+
+        if (! app(AppService::class)->goalScheduleOpenFor($goalRequest->employee, $goalRequest->period)) {
+            Session::flash('error', [
+                'title' => 'Cannot approve goal',
+                'message' => "The goal schedule for period {$goalRequest->period} is closed. You can no longer approve or send back this goal.",
+            ]);
+
+            return redirect('team-goals');
+        }
+
+        if (app(AppService::class)->hasEmptyCustomUom($request->uom, $request->custom_uom)) {
+            return back()->withInput()->withErrors(['error' => __('Please fill in the UoM for every KPI that uses "Other".')]);
+        }
+
         DB::beginTransaction();
         try {
             // Determine next approver and status

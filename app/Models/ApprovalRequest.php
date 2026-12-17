@@ -37,6 +37,15 @@ class ApprovalRequest extends Model
         'current_step' => 'integer', // Cast kolom baru
     ];
 
+    /** Penanda yang ditulis proses import goals ke kolom messages, bukan pesan dari approver. */
+    public const IMPORT_MESSAGES = ['import by admin', 'import by manager'];
+
+    /** Pesan approver; penanda import dianggap tidak ada pesan. */
+    public static function approverMessage(?string $message): ?string
+    {
+        return in_array(strtolower(trim((string) $message)), self::IMPORT_MESSAGES, true) ? null : $message;
+    }
+
     public function approvalFlow()
     {
         return $this->belongsTo(ApprovalFlow::class, 'approval_flow_id');

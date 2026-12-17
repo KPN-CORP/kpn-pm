@@ -306,7 +306,7 @@
                                         data-bs-content="{{
                                             $row->request->goal->form_status == 'Draft'
                                                 ? 'Draft'
-                                                : ($row->request->appraisalCheck
+                                                : ($row->request->isAutoApproved
                                                     ? '(Goals were auto-approved after you submitted PA '.$row->request->period .')'
                                                     : ($row->approvalLayer && $row->request->status != 'Approved'
                                                         ? 'Manager L'.$row->approvalLayer.' : '.$row->name
@@ -314,11 +314,11 @@
                                                     )
                                                 )
                                         }}"
-                                        class="badge {{ $row->request->goal->form_status == 'Draft' || $row->request->sendback_to == $row->request->employee_id ? 'bg-secondary' : ($row->request->appraisalCheck || $row->request->status == 'Pending' ? 'bg-warning' : ($row->request->status == 'Approved' ? 'bg-success' : 'text-bg-light'))}} rounded-pill py-1 px-2 d-inline-block text-truncate" style="max-width: 100%;">
+                                        class="badge {{ $row->request->goal->form_status == 'Draft' || $row->request->sendback_to == $row->request->employee_id ? 'bg-secondary' : ($row->request->isAutoApproved || $row->request->status == 'Pending' ? 'bg-warning' : ($row->request->status == 'Approved' ? 'bg-success' : 'text-bg-light'))}} rounded-pill py-1 px-2 d-inline-block text-truncate" style="max-width: 100%;">
                                         {{
                                             $row->request->goal->form_status == 'Draft'
                                                 ? 'Draft'
-                                                : ($row->request->appraisalCheck
+                                                : ($row->request->isAutoApproved
                                                     ? 'Auto Approved'
                                                     : ($row->request->status == 'Approved'
                                                         ? __('Approved')
