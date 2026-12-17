@@ -270,27 +270,7 @@ select.is-modified + .select2-container .select2-selection__rendered {
                                     <div class="col-md-4 col-6">
                                         <label class="kpi-label text-primary">{{ __('Uom') }}</label>
 
-                                        <select class="form-select form-select-sm select2 max-w-full select-uom {{ (isset($oldFormData[$i]) && (string)($oldData['uom'] ?? '') !== (string)($data['uom'] ?? '')) ? 'is-modified' : '' }}"
-                                            data-id="{{ $i }}"
-                                            name="uom[]"
-                                            id="uom{{ $i }}"
-                                            title="Unit of Measure"
-                                            required>
-
-                                            <option value="">- Select -</option>
-
-                                            @foreach ($uomOption as $label => $options)
-                                                <optgroup label="{{ $label }}">
-                                                    @foreach ($options as $option)
-                                                        <option value="{{ $option }}"
-                                                            {{ (($data['uom'] ?? '') == $option || (($data['uom'] ?? '') == 'Other' && ($data['custom_uom'] ?? '') == $option)) ? 'selected' : '' }}>
-                                                            {{ $option }}
-                                                        </option>
-                                                    @endforeach
-                                                </optgroup>
-                                            @endforeach
-
-                                        </select>
+                                        @include('pages.goals.partials.approval-uom-field', ['isModified' => (isset($oldFormData[$i]) && (string)($oldData['uom'] ?? '') !== (string)($data['uom'] ?? ''))])
                                     </div>
                                     <div class="col-md-4 col-6">
                                         <label class="kpi-label text-primary">{{ __('Type') }}</label>
@@ -489,27 +469,7 @@ select.is-modified + .select2-container .select2-selection__rendered {
                                             <div class="col-md-4 col-6">
                                                 <label class="kpi-label text-primary">{{ __('Uom') }}</label>
 
-                                                <select class="form-select form-select-sm select2 max-w-full select-uom {{ (isset($oldFormData[$i]) && (string)($oldData['uom'] ?? '') !== (string)($data['uom'] ?? '')) ? 'is-modified' : '' }}"
-                                                    data-id="{{ $i }}"
-                                                    name="uom[]"
-                                                    id="uom{{ $i }}"
-                                                    title="Unit of Measure"
-                                                    required>
-
-                                                    <option value="">- Select -</option>
-
-                                                    @foreach ($uomOption as $label => $options)
-                                                        <optgroup label="{{ $label }}">
-                                                            @foreach ($options as $option)
-                                                                <option value="{{ $option }}"
-                                                                    {{ (($data['uom'] ?? '') == $option || (($data['uom'] ?? '') == 'Other' && ($data['custom_uom'] ?? '') == $option)) ? 'selected' : '' }}>
-                                                                    {{ $option }}
-                                                                </option>
-                                                            @endforeach
-                                                        </optgroup>
-                                                    @endforeach
-
-                                                </select>
+                                                @include('pages.goals.partials.approval-uom-field', ['isModified' => (isset($oldFormData[$i]) && (string)($oldData['uom'] ?? '') !== (string)($data['uom'] ?? ''))])
                                             </div>
                                             <div class="col-md-4 col-6">
                                                 <label class="kpi-label text-primary">{{ __('Type') }}</label>

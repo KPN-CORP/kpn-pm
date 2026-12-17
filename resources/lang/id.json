@@ -77,6 +77,7 @@
     "What is this?": "Apa ini?",
     "Goal Data Description": "Unduh data goal yang sudah diinisiasi pada periode berjalan. Ubah file ini lalu impor kembali untuk memperbarui goal yang sudah ada.",
     "Goal Template Description": "Unduh template kosong untuk karyawan yang goal-nya belum diinisiasi. Isi lalu impor untuk membuat goal baru.",
+    "Please fill in the UoM for every KPI that uses \"Other\".": "Isi UoM untuk setiap KPI yang memakai \"Other\".",
     "Goal schedule is closed": "Schedule goals sudah ditutup",
     "Note Import Goal Data": "Untuk memperbarui goal yang sudah diinisiasi pada periode berjalan, gunakan file <strong>Goal Data</strong>.",
     "Note Import Goal Template": "Untuk membuat goal bagi karyawan yang belum diinisiasi, gunakan file <strong>Goal Template</strong>.",

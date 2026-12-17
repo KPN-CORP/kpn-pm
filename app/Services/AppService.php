@@ -1101,6 +1101,18 @@ class AppService
             && ! $this->goalScheduleOpenFor(Employee::where('employee_id', $goal->employee_id)->first(), $goal->period);
     }
 
+    /** Ada KPI dengan UoM "Other" tanpa isian satuannya; jangan disimpan karena isian lama ikut terhapus. */
+    public function hasEmptyCustomUom($uoms, $customUoms): bool
+    {
+        foreach ((array) $uoms as $index => $uom) {
+            if ($uom === 'Other' && trim((string) ($customUoms[$index] ?? '')) === '') {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public function appraisalPeriod()
     {
         return $this->rememberPeriod('pa:latest', fn () => Schedule::where('event_type', 'masterschedulepa')
