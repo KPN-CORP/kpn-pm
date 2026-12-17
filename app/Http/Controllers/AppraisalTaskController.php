@@ -20,6 +20,7 @@ use App\Models\Schedule;
 use App\Services\AppService;
 use App\Services\KPIService;
 use App\Support\AppraisalLayerPeriod;
+use App\Support\AppraisalUploadLimit;
 use App\Support\Propose360Assignment;
 use Carbon\Carbon;
 use Exception;
@@ -1150,9 +1151,11 @@ public function getTeamData(Request $request)
             'formGroupName' => 'required|string|min:5|max:100',
             'formData' => 'required|array',
             'attachment'    => 'nullable|array',
-            'attachment.*'  => 'file|mimes:pdf,doc,docx,xls,xlsx,ppt,pptx,jpg,jpeg,png|max:10240',
+            'attachment.*'  => AppraisalUploadLimit::for($request->input('employee_id'))->fileRule(),
             ...KPIService::MONTHLY_FILE_RULES,
         ], KPIService::MONTHLY_FILE_MESSAGES);
+
+        AppraisalUploadLimit::for($validatedData['employee_id'])->validate($request);
 
         // Cegah appraisal ganda: initiate hanya kalau karyawan belum punya appraisal di periode ini
         if (Appraisal::where('employee_id', $validatedData['employee_id'])->where('period', $period)->exists()) {
@@ -1338,7 +1341,7 @@ public function getTeamData(Request $request)
                 'formGroupName' => 'required|string|min:5|max:100',
                 'formData' => 'required|array',
                 'attachment'    => 'nullable|array',
-                'attachment.*'  => 'file|mimes:pdf,doc,docx,xls,xlsx,ppt,pptx,jpg,jpeg,png|max:10240',
+                'attachment.*'  => AppraisalUploadLimit::for($request->input('employee_id'))->fileRule(),
                 ...KPIService::MONTHLY_FILE_RULES,
             ], KPIService::MONTHLY_FILE_MESSAGES);
 
@@ -1483,15 +1486,7 @@ public function getTeamData(Request $request)
                     $files = array_values(array_filter($filesInput, fn($f) => $f instanceof UploadedFile));
                 }
 
-                // (Opsional tapi disarankan) Validasi TOTAL 10MB (kept + new)
-                $totalBytesKept = array_sum(array_map(function ($webPath) {
-                    $diskPath = Str::after($webPath, 'storage/');
-                    return Storage::disk('public')->exists($diskPath) ? Storage::disk('public')->size($diskPath) : 0;
-                }, $kept));
-                $totalBytesNew = array_sum(array_map(fn(UploadedFile $f) => $f->getSize(), $files));
-                if (($totalBytesKept + $totalBytesNew) > 10 * 1024 * 1024) {
-                    throw new DomainException('Total file size exceeds 10MB.');
-                }
+                AppraisalUploadLimit::for($validatedData['employee_id'])->validate($request, $kept);
 
                 $startIdx = count($kept);
                 foreach ($files as $i => $file) {

@@ -29,6 +29,7 @@ use RealRashid\SweetAlert\Facades\Alert;
 use stdClass;
 use App\Services\AppService;
 use App\Services\KPIService;
+use App\Support\AppraisalUploadLimit;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -431,9 +432,11 @@ class MyAppraisalController extends Controller
                 'formGroupName' => 'required|string|min:5|max:100',
                 'formData'      => 'required|array',
                 'attachment'    => 'nullable|array',
-                'attachment.*'  => 'file|mimes:pdf,doc,docx,xls,xlsx,ppt,pptx,jpg,jpeg,png|max:10240',
+                'attachment.*'  => AppraisalUploadLimit::for($request->input('employee_id'))->fileRule(),
                 ...KPIService::MONTHLY_FILE_RULES,
             ], KPIService::MONTHLY_FILE_MESSAGES);
+
+            AppraisalUploadLimit::for($validatedData['employee_id'])->validate($request);
 
             $formGroupName = $validatedData['formGroupName'];
             $formData = $validatedData['formData'];
@@ -530,10 +533,18 @@ class MyAppraisalController extends Controller
         } catch (ValidationException $e) {
             // Kembalikan ke form dengan error validasi
             // Log::error('Validation error', ['errors' => $e->validator->errors()]);
+            // Fetch (appraisal.js): biarkan Laravel balas 422 JSON, redirect akan terbaca sebagai sukses
+            if ($request->expectsJson()) {
+                throw $e;
+            }
             return back()->withErrors($e->validator)->withInput();
         } catch (\Exception $e) {
             // Tangani error umum lainnya
             // Log::error('General error', ['message' => $e->getMessage()]);
+            if ($request->expectsJson()) {
+                report($e);
+                return response()->json(['status' => 'error', 'message' => 'An error occurred while saving the appraisal.'], 500);
+            }
             return back()->with('error', 'Terjadi kesalahan: ' . $e->getMessage())->withInput();
         }
     }
@@ -745,7 +756,7 @@ class MyAppraisalController extends Controller
             'formData'      => 'required|array',
             // multi-file (baru)
             'attachment'    => 'nullable|array',
-            'attachment.*'  => 'file|mimes:pdf,doc,docx,xls,xlsx,ppt,pptx,jpg,jpeg,png|max:10240', // 10MB per file (server-side); total dibatasi manual di bawah
+            'attachment.*'  => AppraisalUploadLimit::for($request->input('employee_id'))->fileRule(), // per file; total dicek di bawah
             // daftar file lama yang dipertahankan
             'keep_files'    => 'nullable|array',
             'keep_files.*'  => 'string',
@@ -779,6 +790,13 @@ class MyAppraisalController extends Controller
 
         $appraisal = Appraisal::findOrFail($validated['id']);
 
+        // File lama yang user putuskan untuk dipertahankan
+        $kept = $validated['keep_files'] ?? [];      // bentuk "storage/files/appraisals/xxx.ext"
+        $kept = array_values(array_filter($kept, fn($p) => is_string($p) && $p !== ''));
+
+        // Cek total (kept + new) sebelum ada file yang disimpan / dihapus
+        AppraisalUploadLimit::for($appraisal->employee_id)->validate($request, $kept);
+
         // Achievement KPI dihitung dari tracking bulanan yang diisi user (default goal achievement)
         $goal = Goal::where('employee_id', $appraisal->employee_id)->where('period', $appraisal->period)->first();
 
@@ -808,10 +826,6 @@ class MyAppraisalController extends Controller
         $existingRaw  = $appraisal->file;
         $existingList = is_array($existingRaw) ? $existingRaw : (json_decode($existingRaw, true) ?: ($existingRaw ? [$existingRaw] : []));
 
-        // File lama yang user putuskan untuk dipertahankan
-        $kept = $validated['keep_files'] ?? [];      // bentuk "storage/files/appraisals/xxx.ext"
-        $kept = array_values(array_filter($kept, fn($p) => is_string($p) && $p !== ''));
-
         // Hapus fisik file yang TIDAK di-keep
         $toDelete = array_values(array_diff($existingList, $kept));
         foreach ($toDelete as $webPath) {
@@ -828,16 +842,6 @@ class MyAppraisalController extends Controller
             $newFiles = [$filesInput];
         } elseif (is_array($filesInput)) {
             $newFiles = array_values(array_filter($filesInput, fn($f) => $f instanceof UploadedFile));
-        }
-
-        // (Opsional tapi disarankan) Validasi TOTAL 10MB (kept + new)
-        $totalBytesKept = array_sum(array_map(function ($webPath) {
-            $diskPath = Str::after($webPath, 'storage/');
-            return Storage::disk('public')->exists($diskPath) ? Storage::disk('public')->size($diskPath) : 0;
-        }, $kept));
-        $totalBytesNew = array_sum(array_map(fn(UploadedFile $f) => $f->getSize(), $newFiles));
-        if (($totalBytesKept + $totalBytesNew) > 10 * 1024 * 1024) {
-            return back()->withErrors(['attachment' => 'Total file size exceeds 10MB.'])->withInput();
         }
 
         // Simpan file baru
@@ -894,6 +898,9 @@ class MyAppraisalController extends Controller
                 }
             }
             report($e);
+            if ($request->expectsJson()) {
+                return response()->json(['status' => 'error', 'message' => 'Failed to update appraisal.'], 500);
+            }
             return back()->withErrors(['message' => 'Failed to update appraisal.'])->withInput();
         }
 

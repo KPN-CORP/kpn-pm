@@ -1,0 +1,89 @@
+<?php
+
+namespace App\Support;
+
+use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Limit upload "Supporting documents" appraisal untuk satu karyawan (lihat config/appraisal.php).
+ */
+class AppraisalUploadLimit
+{
+    private const MB = 1024 * 1024;
+
+    /**
+     * @param  int|null  $perSaveMb  null = tidak ada batas per simpan (limit default)
+     */
+    private function __construct(
+        public readonly int $totalMb,
+        public readonly ?int $perSaveMb,
+    ) {}
+
+    /**
+     * @param  mixed  $employeeId  pemilik appraisal, bukan user yang login
+     */
+    public static function for(mixed $employeeId): self
+    {
+        $large = config('appraisal.large_upload');
+
+        if ($large['enabled'] && is_string($employeeId) && in_array($employeeId, $large['employees'], true)) {
+            return new self($large['total_mb'], min($large['per_save_mb'], $large['total_mb']));
+        }
+
+        return new self(config('appraisal.default_total_mb'), null);
+    }
+
+    /** Rule validasi per file. */
+    public function fileRule(): string
+    {
+        $maxKb = ($this->perSaveMb ?? $this->totalMb) * 1024;
+
+        return "file|mimes:pdf,doc,docx,xls,xlsx,ppt,pptx,jpg,jpeg,png|max:$maxKb";
+    }
+
+    /**
+     * Tolak request kalau file baru membuat total (kept + baru) atau ukuran per simpan melewati limit.
+     *
+     * Tanpa file baru selalu lolos: appraisal yang filenya sudah di atas limit (misalnya setelah switch
+     * dimatikan) tetap bisa disimpan, hanya tidak bisa ditambah file.
+     *
+     * @param  array<int, string>  $kept  path web file lama yang dipertahankan ("storage/files/docs_pa/xxx.ext")
+     *
+     * @throws ValidationException
+     */
+    public function validate(Request $request, array $kept = []): void
+    {
+        $newBytes = self::bytes($request->file('attachment'));
+
+        if ($newBytes > 0) {
+            $disk = Storage::disk('public');
+            $keptBytes = array_sum(array_map(function ($webPath) use ($disk) {
+                $diskPath = Str::after($webPath, 'storage/');
+
+                return $disk->exists($diskPath) ? $disk->size($diskPath) : 0;
+            }, $kept));
+
+            if ($keptBytes + $newBytes > $this->totalMb * self::MB) {
+                throw ValidationException::withMessages(['attachment' => "Total file size exceeds {$this->totalMb}MB."]);
+            }
+        }
+
+        // File achievement bulanan ikut terkirim di request yang sama
+        if ($this->perSaveMb !== null && self::bytes($request->allFiles()) > $this->perSaveMb * self::MB) {
+            throw ValidationException::withMessages(['attachment' => "New files exceed {$this->perSaveMb}MB per save. Save as draft first, then add the rest."]);
+        }
+    }
+
+    private static function bytes(mixed $files): int
+    {
+        return array_sum(array_map(
+            fn ($file) => $file instanceof UploadedFile ? (int) $file->getSize() : 0,
+            Arr::flatten(Arr::wrap($files))
+        ));
+    }
+}
