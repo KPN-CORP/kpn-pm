@@ -120,7 +120,7 @@
                                 <div class="mb-3">
                                     <label for="attachment" class="form-label">Supporting documents for achievement result</label>
                                     <input class="form-control" id="attachment_pm" name="attachment[]" type="file" multiple>
-                                    <small id="totalSizeInfo" class="form-text text-muted mt-1">Total: 0 B / 10 MB</small>
+                                    <x-attachment-limit :employee-id="$goal->employee_id" />
                                     <div id="fileCards" class="d-flex flex-wrap gap-2 mt-2"></div>
                                 </div>
                                 </div>

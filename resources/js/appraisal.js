@@ -14,7 +14,7 @@ $(function () {
   // File store (baru) + total bytes (existing + baru)
   const fileStore  = new Map(); // key -> File
   let   totalBytes = 0;
-  const TEN_MB     = 10 * 1024 * 1024;
+  const MB         = 1024 * 1024;
 
   // ---------- HELPERS ----------
   const ERR_MSG = (typeof window !== 'undefined' && window.errorMessages)
@@ -65,6 +65,9 @@ $(function () {
   const input     = document.getElementById('attachment_pm'); // <- gunakan id ini di Blade
   const fileWrap  = document.getElementById('fileCards');
   const totalEl   = document.getElementById('totalSizeInfo');
+  // Limit per karyawan dari server (components/attachment-limit.blade.php)
+  const totalMb   = Number(totalEl?.dataset.totalMb) || 10;
+  const perSaveMb = Number(totalEl?.dataset.perSaveMb) || null; // null = tanpa batas per simpan
   const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
 
   // total awal dari kartu existing (edit)
@@ -77,10 +80,20 @@ $(function () {
 
   const refreshTotal = () => {
     if (!totalEl) return;
-    totalEl.textContent = `Total: ${fmt(totalBytes)} / 10 MB`;
-    totalEl.classList.toggle('text-danger', totalBytes > TEN_MB);
+    totalEl.textContent = `Total: ${fmt(totalBytes)} / ${totalMb} MB`;
+    totalEl.classList.toggle('text-danger', totalBytes > totalMb * MB);
   };
   refreshTotal();
+
+  // Byte yang akan dikirim saat simpan: file baru + file achievement bulanan (file lama tidak dikirim ulang)
+  function newBytes() {
+    const stored  = Array.from(fileStore.values());
+    const monthly = Array.from(form?.querySelectorAll('.ach-file-input') || []).flatMap(el => Array.from(el.files || []));
+    return [...stored, ...monthly].reduce((s, f) => s + f.size, 0);
+  }
+
+  const totalMsg   = `Total file melebihi ${totalMb}MB`;
+  const perSaveMsg = `File baru maksimal ${perSaveMb}MB per simpan. Simpan sebagai draft dulu, lalu tambahkan sisanya.`;
 
   // Tambah file baru
   input?.addEventListener('change', () => {
@@ -88,7 +101,8 @@ $(function () {
     for (const f of files) {
       const key = `${f.name}-${f.size}-${f.lastModified}`;
       if (fileStore.has(key)) continue;
-      if (totalBytes + f.size > TEN_MB) { Swal.fire("Total file melebihi 10MB", "", "error"); continue; }
+      if (totalBytes + f.size > totalMb * MB) { Swal.fire(totalMsg, "", "error"); continue; }
+      if (perSaveMb && newBytes() + f.size > perSaveMb * MB) { Swal.fire(perSaveMsg, "", "error"); continue; }
       fileStore.set(key, f);
       totalBytes += f.size;
       addNewCard(key, f.name, f.size, f);
@@ -171,29 +185,63 @@ $(function () {
 
   // ---------- SUBMIT via AJAX (FormData + fileStore) ----------
   async function submitViaAjax(submitType) {
-    if (totalBytes > TEN_MB) { Swal.fire("Total file melebihi 10MB", "", "error"); return; }
+    // Tanpa file baru tetap boleh simpan walau file lama sudah di atas limit (mis. limit besar dimatikan)
+    if (fileStore.size && totalBytes > totalMb * MB) throw new Error(totalMsg);
+    if (perSaveMb && newBytes() > perSaveMb * MB) throw new Error(perSaveMsg);
 
     const fd = new FormData(form);            // ambil seluruh field form
     fd.set('submit_type', submitType);        // pastikan submit type
     // lampirkan file baru dari fileStore
     for (const f of fileStore.values()) fd.append('attachment[]', f, f.name);
 
-    const res = await fetch(form.action, {
-      method: 'POST',
-      // JANGAN set Content-Type manual! Accept JSON supaya error server tidak tertutup redirect (fetch follow redirect = 200)
-      headers: { 'X-CSRF-TOKEN': csrfToken, 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
-      body: fd
-    });
+    const res = await postForm(fd, newBytes() > 5 * MB);
 
-    const isJson = (res.headers.get('content-type') || '').includes('application/json');
-    const body = isJson ? await res.json().catch(() => null) : null;
+    let body = null;
+    if ((res.getResponseHeader('content-type') || '').includes('application/json')) {
+      try { body = JSON.parse(res.responseText); } catch { /* bukan JSON valid */ }
+    }
 
-    if (!res.ok || body?.status === 'error') {
+    const ok = res.status >= 200 && res.status < 300;
+    if (!ok || body?.status === 'error') {
       let msg = body?.message || 'Request failed';
+      if (res.status === 413) msg = 'Ukuran upload ditolak server. Kurangi file atau simpan bertahap sebagai draft.';
       if (body?.errors) msg = Object.values(body.errors).flat()[0] || msg; // validasi 422
       throw new Error(msg);
     }
     return res;
+  }
+
+  // XMLHttpRequest (bukan fetch) karena butuh progress upload
+  function postForm(fd, showProgress) {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', form.action);
+      // JANGAN set Content-Type manual! Accept JSON supaya error server tidak tertutup redirect (redirect di-follow = 200)
+      xhr.setRequestHeader('X-CSRF-TOKEN', csrfToken);
+      xhr.setRequestHeader('Accept', 'application/json');
+      xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
+      xhr.onload  = () => resolve(xhr);
+      xhr.onerror = () => reject(new Error('Upload gagal, koneksi terputus. Silakan coba lagi.'));
+
+      if (showProgress) {
+        Swal.fire({
+          title: 'Uploading...',
+          html: '<div class="progress"><div id="uploadProgress" class="progress-bar" role="progressbar" style="width:0%">0%</div></div>',
+          showConfirmButton: false,
+          allowOutsideClick: false,
+          allowEscapeKey: false,
+        });
+        xhr.upload.onprogress = (e) => {
+          const bar = document.getElementById('uploadProgress');
+          if (!bar || !e.lengthComputable) return;
+          const pct = Math.round((e.loaded / e.total) * 100);
+          bar.style.width = `${pct}%`;
+          bar.textContent = `${pct}%`;
+        };
+      }
+
+      xhr.send(fd);
+    });
   }
 
   // Form dibuka dari halaman On Behalf (admin) -> setelah submit kembali ke On Behalf

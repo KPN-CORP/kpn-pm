@@ -182,9 +182,7 @@
                                 <div class="mb-3">
                                     <label for="attachment_pm" class="form-label">Supporting documents for achievement result</label>
 
-                                    <small id="totalSizeInfo" class="text-muted d-block mt-1">
-                                        Total: 0 B / 10 MB.
-                                    </small>
+                                    <x-attachment-limit :employee-id="$goals->employee_id" />
                                     <div class="d-flex flex-column gap-2">
                                     <div class="d-flex align-items-center gap-2">
                                         <input class="form-control form-control-sm"
