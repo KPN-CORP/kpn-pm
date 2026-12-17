@@ -158,6 +158,11 @@ class TeamGoalController extends Controller
 
                 $subordinate->appraisalCheck = $appraisedGoalIds->has($subordinate->goal->id);
 
+                // PA yang disubmit hanya meng-"auto approve" goal yang belum disetujui atasan.
+                $subordinate->isAutoApproved = $subordinate->appraisalCheck && $subordinate->status != 'Approved';
+
+                $subordinate->canApproveGoal = $this->appService->goalScheduleOpenFor($subordinate->employee, $subordinate->goal->period);
+
                 // Add object to array $data
                 
                 $formData = $this->parseGoalFormData(
@@ -273,7 +278,8 @@ class TeamGoalController extends Controller
 
         $activeMainTab = in_array($request->input('tab'), ['goal', 'ach'], true) ? $request->input('tab') : null;
 
-        $canImportGoals = Auth::user()->can('importgoals') || $this->goalScheduleOpen();
+        // Permission importgoals sengaja tidak membuka tombol ini; itu hanya untuk menu Imports di sidebar.
+        $canImportGoals = $this->goalScheduleOpen();
 
         return view('pages.goals.team-goal', compact('data', 'tasks', 'notasks', 'noAchievements', 'link', 'parentLink', 'formData', 'uomOption', 'typeOption', 'reviewPeriodOption', 'calculationMethodOption', 'selectYear', 'period', 'activePeriod', 'canImportGoals', 'goalList', 'goalCounts', 'goalStatus', 'achList', 'achCounts', 'achStatus', 'activeMainTab'));
 
@@ -301,7 +307,7 @@ class TeamGoalController extends Controller
                 $rowStatus = 'draft';
             } elseif ($status == 'Sendback') {
                 $rowStatus = 'revision';
-            } elseif ($status == 'Pending' || ($first?->appraisalCheck)) {
+            } elseif ($status == 'Pending' || ($first?->isAutoApproved)) {
                 $rowStatus = 'pending';
             }
 
@@ -509,6 +515,15 @@ class TeamGoalController extends Controller
             return redirect()->route('team-goals');
         }else{
 
+            if ($this->appService->managerGoalEditClosed($goal, $this->user)) {
+                Session::flash('error', [
+                    'title' => 'Cannot update goal',
+                    'message' => "The goal schedule for period {$goal->period} is closed. You can no longer update or submit this goal.",
+                ]);
+
+                return redirect('team-goals');
+            }
+
             if ($goalsCheck->isEmpty() || $goalsCheck->first()->approvalRequest == null) {
                 // User ID doesn't match the condition, show error message
                 Session::flash('error', [
@@ -571,6 +586,17 @@ class TeamGoalController extends Controller
         $datas = ApprovalRequest::with(['employee', 'goal', 'manager', 'approval' => function ($query) {
             $query->with('approverName'); // Load nested relationship
         }])->where('form_id', $id)->get();
+
+        // Approve / sendback goal mengikuti schedule goals.
+        $first = $datas->first();
+        if ($first && ! $this->appService->goalScheduleOpenFor($first->employee, $first->period)) {
+            Session::flash('error', [
+                'title' => 'Cannot approve goal',
+                'message' => "The goal schedule for period {$first->period} is closed. You can no longer approve or send back this goal.",
+            ]);
+
+            return redirect('team-goals');
+        }
 
         $data = [];
         
@@ -945,7 +971,7 @@ class TeamGoalController extends Controller
                 'actor' => $nameOf($approval->approver_id),
                 'role' => $roleOf($approval->approver_id),
                 'date' => $approval->updated_at ?? $approval->created_at,
-                'messages' => $approval->messages,
+                'messages' => ApprovalRequest::approverMessage($approval->messages),
             ];
         }
 
@@ -1053,10 +1079,8 @@ class TeamGoalController extends Controller
     public function import(Request $request)
     {
         // Import goals atasan mengikuti schedule goals, sama seperti Initiate / Revise di form.
-        // User dengan permission importgoals (diatur di Role) tidak dibatasi schedule.
-        $followSchedule = ! Auth::user()->can('importgoals');
-
-        if ($followSchedule && ! $this->goalScheduleOpen()) {
+        // Berlaku untuk semua user: permission importgoals hanya membuka import lewat menu sidebar.
+        if (! $this->goalScheduleOpen()) {
             return back()->with('error', "The goal schedule for period {$this->period} is closed. You can no longer import goals.");
         }
 
@@ -1077,7 +1101,7 @@ class TeamGoalController extends Controller
         // Jalankan proses impor
         try {
             
-            $import = new GoalsDataImportManager($filePath, $this->user, $this->period, $followSchedule);
+            $import = new GoalsDataImportManager($filePath, $this->user, $this->period);
             Excel::import($import, $filePath);
             
             // Simpan data ke database setelah semua baris diproses

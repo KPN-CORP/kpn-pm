@@ -10,6 +10,7 @@ use App\Models\ApprovalSnapshots;
 use App\Models\Assignment;
 use App\Models\Calibration;
 use App\Models\Employee;
+use App\Models\Goal;
 use App\Models\EmployeeAppraisal;
 use App\Models\Flow;
 use App\Models\FormGroupAppraisal;
@@ -1070,6 +1071,34 @@ class AppService
             ->where('end_date', '>=', $today)
             ->orderBy('id', 'desc')
             ->value('schedule_periode'));
+    }
+
+    /**
+     * Schedule goals untuk periode tersebut sedang dibuka DAN karyawannya masuk
+     * cakupan schedule (per BU / tipe karyawan, tercatat di access_menu).
+     * Aturan yang sama dengan Initiate, Import goals atasan dan On Behalf.
+     */
+    public function goalScheduleOpenFor(?Employee $employee, $period): bool
+    {
+        $activePeriod = $this->goalActivePeriod();
+
+        if (! $activePeriod || $activePeriod != $period) {
+            return false;
+        }
+
+        $accessMenu = json_decode($employee->access_menu ?? '', true) ?: [];
+
+        return ! empty($accessMenu['goals']) && ! empty($accessMenu['doj']);
+    }
+
+    /**
+     * Atasan yang submit goal bawahan (Draft / Sendback) otomatis tercatat sebagai
+     * approver, jadi di luar schedule tidak boleh. Pemilik goal tidak dibatasi di sini.
+     */
+    public function managerGoalEditClosed(Goal $goal, $userEmployeeId): bool
+    {
+        return $goal->employee_id != $userEmployeeId
+            && ! $this->goalScheduleOpenFor(Employee::where('employee_id', $goal->employee_id)->first(), $goal->period);
     }
 
     public function appraisalPeriod()

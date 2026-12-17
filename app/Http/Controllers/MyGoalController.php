@@ -117,6 +117,9 @@ class MyGoalController extends Controller
 
             $item->appraisalCheck = $appraisedGoalIds->has($item->form_id);
 
+            // PA yang disubmit hanya meng-"auto approve" goal yang belum disetujui atasan.
+            $item->isAutoApproved = $item->appraisalCheck && $item->status != 'Approved';
+
             // Format created_at
             $createdDate = Carbon::parse($item->created_at);
             if ($createdDate->isToday()) {
@@ -375,6 +378,15 @@ class MyGoalController extends Controller
             ]);
             return redirect()->route('goals');
         }else{
+
+            if ($this->appService->managerGoalEditClosed($goal, $this->user)) {
+                Session::flash('error', [
+                    'title' => 'Cannot update goal',
+                    'message' => "The goal schedule for period {$goal->period} is closed. You can no longer update or submit this goal.",
+                ]);
+
+                return redirect('team-goals');
+            }
 
             // Permission for the goal's initiator (creator of the approval request).
             $isCurrentPeriod = !$goalsCheck->isEmpty();
@@ -676,6 +688,17 @@ class MyGoalController extends Controller
     {
         $user = $this->user;
         $period = $this->appService->goalPeriod();
+
+        // Dicek dari pemilik goal di database, bukan dari employee_id yang dikirim form.
+        $targetGoal = Goal::findOrFail($request->id);
+        if ($this->appService->managerGoalEditClosed($targetGoal, $user)) {
+            Session::flash('error', [
+                'title' => 'Cannot update goal',
+                'message' => "The goal schedule for period {$targetGoal->period} is closed. You can no longer update or submit this goal.",
+            ]);
+
+            return redirect('team-goals');
+        }
 
         // Validate submission type
         $submit_status = $request->submit_type === 'save_draft' ? 'Draft' : 'Submitted';

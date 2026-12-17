@@ -220,7 +220,7 @@
                             $hasData = $subordinates->isNotEmpty();
                             $isDraft = $formStatus == 'Draft';
                             $isSendbackSelf = $sendbackTo == $employeeId;
-                            $isAutoApproved = $appraisalCheck;
+                            $isAutoApproved = $firstSubordinate?->isAutoApproved;
                             $isApproved = $status == 'Approved';
                             $isPending = $status == 'Pending';
 
@@ -234,6 +234,8 @@
                             $isRevisableLevel = $teamJobLevel !== null && $teamJobLevel >= '2A' && $teamJobLevel < '4A';
                             $goalOwnerActive = $task->employee && is_null($task->employee->deleted_at);
                             $isInitiator = Auth::user()->employee_id == ($firstSubordinate->initiated->employee_id ?? null);
+                            // Submit goal bawahan oleh atasan = approval di layer-nya, jadi ikut schedule.
+                            $canEditGoal = $employeeId == Auth::user()->employee_id || $firstSubordinate?->canApproveGoal;
                             $isCurrentApprover = $approverId == Auth::user()->employee_id;
                             $canReviseSubmitted = $goalOwnerActive && ($isInitiator || ($isRevisableLevel && $isCurrentApprover));
 
@@ -322,13 +324,31 @@
                                                 data-detail-url="{{ route('team-goals.achievement-detail', $goalId) }}"
                                                 data-detail-employee="{{ $task->employee->fullname ?? '' }}"><i class="ri-file-text-line"></i></a>
                                         @endif
+                                        @if ($canEditGoal)
                                         <a class="btn btn-sm btn-outline-primary fw-semibold rounded-pill px-3 {{ (Auth::user()->employee_id == ($firstSubordinate->initiated->employee_id ?? null)) ? '' : 'd-none' }}" href="{{ route('team-goals.edit', $goalId) }}" onclick="showLoader()">{{ __('Edit') }}</a>
+                                        @elseif ($isInitiator)
+                                        <span class="d-inline-block" title="{{ __('Goal schedule is closed') }}">
+                                            <button type="button" class="btn btn-sm btn-outline-primary fw-semibold rounded-pill px-3" disabled>{{ __('Edit') }}</button>
+                                        </span>
+                                        @endif
                                     @else
                                         @if ($period == $goalPeriod && $approverId == Auth::user()->employee_id && $status === 'Pending' || $sendbackTo == Auth::user()->employee_id && $status === 'Sendback' || !$subordinates->isNotEmpty() || (Auth::user()->employee_id == ($firstSubordinate->initiated->employee_id ?? null)) && $status === 'Sendback' && $task->employee->employee_id != Auth::user()->employee_id)
+                                            @if ($canEditGoal)
                                             <a class="btn btn-sm btn-outline-primary fw-semibold rounded-pill px-3 {{ (Auth::user()->employee_id == ($firstSubordinate->initiated->employee_id ?? null)) ? '' : 'd-none' }}" href="{{ route('team-goals.edit', $goalId) }}" onclick="showLoader()">{{ $status === 'Sendback' ? __('Revise Goal') : __('Edit') }}</a>
+                                            @elseif ($isInitiator)
+                                            <span class="d-inline-block" title="{{ __('Goal schedule is closed') }}">
+                                                <button type="button" class="btn btn-sm btn-outline-primary fw-semibold rounded-pill px-3" disabled>{{ $status === 'Sendback' ? __('Revise Goal') : __('Edit') }}</button>
+                                            </span>
+                                            @endif
                                             
                                             @if ($status != 'Sendback' && Auth::user()->employee_id != ($firstSubordinate->initiated->employee_id ?? null) && !$appraisalCheck)
+                                                @if ($firstSubordinate->canApproveGoal)
                                                 <a href="{{ route('team-goals.approval', $goalId) }}" class="btn btn-sm btn-primary fw-medium rounded-pill px-3" onclick="showLoader()">Approve Goal</a>
+                                                @else
+                                                <span class="d-inline-block" title="{{ __('Goal schedule is closed') }}">
+                                                    <button type="button" class="btn btn-sm btn-primary fw-medium rounded-pill px-3" disabled>Approve Goal</button>
+                                                </span>
+                                                @endif
                                                 <a href="javascript:void(0)" class="btn btn-light text-secondary border btn-sm rounded-pill px-2 btn-achievement-detail"
                                                 data-detail-url="{{ route('team-goals.achievement-detail', $goalId) }}"
                                                 data-detail-employee="{{ $task->employee->fullname ?? '' }}"><i class="ri-file-text-line"></i></a>
@@ -505,9 +525,9 @@
                             if ($goalFormStatus == 'Draft' || $goalSendbackTo == $employeeId) {
                                 $goalBadgeClass = 'bg-secondary text-white';
                                 $goalLabel = ($goalFormStatus == 'Draft') ? 'Draft' : 'Waiting Your Revision';
-                            } elseif ($appraisalCheck || $status == 'Pending') {
+                            } elseif ($firstSubordinate->isAutoApproved || $status == 'Pending') {
                                 $goalBadgeClass = 'bg-warning text-dark';
-                                $goalLabel = $appraisalCheck ? 'Auto Approved' : __($status);
+                                $goalLabel = $firstSubordinate->isAutoApproved ? 'Auto Approved' : __($status);
                             } elseif ($isApproved) {
                                 $goalBadgeClass = 'bg-success text-white';
                                 $goalLabel = __('Approved');
@@ -556,7 +576,7 @@
                             $hasData = $achievementList ? true : false;
                             $isDraft = $achievementList?->goal?->form_status == 'Draft';
                             $isSendbackSelf = ($achievementList?->sendback_to != null) && ($achievementList?->sendback_to == $achievementList?->employee_id);
-                            $isAutoApproved = $achievementList?->appraisalCheck;
+                            $isAutoApproved = $achievementList?->isAutoApproved;
                             $isApproved = $achievementList?->status == 'Approved';
                             $isPending = $achievementList?->status == 'Pending';
                             $employeeId = $achievementList?->employee_id;

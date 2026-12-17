@@ -587,7 +587,7 @@ select.is-modified + .select2-container .select2-selection__rendered {
         <div class="card shadow-sm border-0 mt-2 mb-4">
             <div class="card-body p-3 bg-light rounded border">
                 <label class="kpi-label text-dark">Messages*</label>
-                <textarea name="messages" id="messages{{ $row->request->id }}" class="form-control form-control-sm" placeholder="Enter messages.." rows="2">{{ $row->request->messages }}</textarea>
+                <textarea name="messages" id="messages{{ $row->request->id }}" class="form-control form-control-sm" placeholder="Enter messages.." rows="2">{{ \App\Models\ApprovalRequest::approverMessage($row->request->messages) }}</textarea>
             </div>
         </div>
     </form>

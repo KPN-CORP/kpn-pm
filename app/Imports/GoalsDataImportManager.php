@@ -32,18 +32,12 @@ class GoalsDataImportManager implements ToModel, WithValidation, WithHeadingRow,
     public $employeesData = []; // Untuk menyimpan semua data berdasarkan employee_id
     public $detailError = [];
     protected $invalidEmployees = [];
-    protected bool $followSchedule;
 
     /** Karyawan di luar approval layer user: employee_id => true */
     protected array $notUnderLayer = [];
 
-    /**
-     * @param  bool  $followSchedule  true = karyawan di luar cakupan schedule goals ditolak.
-     *                                false hanya untuk user dengan permission importgoals.
-     */
-    public function __construct($filePath, $userId, $period, bool $followSchedule = true)
+    public function __construct($filePath, $userId, $period)
     {
-        $this->followSchedule = $followSchedule;
         $this->filePath = $filePath;
         $this->userId = $userId;
         $this->period = $period;
@@ -266,7 +260,7 @@ class GoalsDataImportManager implements ToModel, WithValidation, WithHeadingRow,
                 // Aturan yang sama dengan form Initiate Goals.
                 $accessMenu = json_decode($employee->access_menu ?? '', true) ?: [];
 
-                if ($this->followSchedule && (empty($accessMenu['goals']) || empty($accessMenu['doj']))) {
+                if (empty($accessMenu['goals']) || empty($accessMenu['doj'])) {
                     $message = "Employee ID: $employeeId is not included in an open goal schedule for period {$data['period']}.";
                     Log::info($message);
 
