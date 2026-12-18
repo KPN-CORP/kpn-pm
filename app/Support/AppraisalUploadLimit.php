@@ -49,6 +49,30 @@ class AppraisalUploadLimit
         return "file|mimes:pdf,doc,docx,xls,xlsx,ppt,pptx,jpg,jpeg,png|max:$maxKb";
     }
 
+    /** Pesan validasi per file; :attribute = nama file (lihat fileAttributes()). */
+    public const FILE_MESSAGES = [
+        'attachment.*.mimes' => 'File :attribute is not a valid :values file. Its content does not match its extension; re-download or re-save the file, then upload again.',
+        'attachment.*.max'   => 'File :attribute is larger than the allowed size.',
+    ];
+
+    /**
+     * Nama file asli sebagai nama atribut, supaya error tampil "File laporan.pdf ..." bukan "attachment.4".
+     *
+     * @return array<string, string>
+     */
+    public static function fileAttributes(Request $request): array
+    {
+        $names = [];
+        foreach (Arr::wrap($request->file('attachment')) as $i => $file) {
+            if ($file instanceof UploadedFile) {
+                // Pesan ditampilkan Swal (HTML): buang < > dari nama file
+                $names["attachment.$i"] = '"' . str_replace(['<', '>'], '', $file->getClientOriginalName()) . '"';
+            }
+        }
+
+        return $names;
+    }
+
     /**
      * Tolak request kalau file baru membuat total (kept + baru) atau ukuran per simpan melewati limit.
      *

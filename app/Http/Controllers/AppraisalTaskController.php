@@ -1153,7 +1153,7 @@ public function getTeamData(Request $request)
             'attachment'    => 'nullable|array',
             'attachment.*'  => AppraisalUploadLimit::forUploader()->fileRule(),
             ...KPIService::MONTHLY_FILE_RULES,
-        ], KPIService::MONTHLY_FILE_MESSAGES);
+        ], [...KPIService::MONTHLY_FILE_MESSAGES, ...AppraisalUploadLimit::FILE_MESSAGES], AppraisalUploadLimit::fileAttributes($request));
 
         AppraisalUploadLimit::forUploader()->validate($request);
 
@@ -1343,7 +1343,7 @@ public function getTeamData(Request $request)
                 'attachment'    => 'nullable|array',
                 'attachment.*'  => AppraisalUploadLimit::forUploader()->fileRule(),
                 ...KPIService::MONTHLY_FILE_RULES,
-            ], KPIService::MONTHLY_FILE_MESSAGES);
+            ], [...KPIService::MONTHLY_FILE_MESSAGES, ...AppraisalUploadLimit::FILE_MESSAGES], AppraisalUploadLimit::fileAttributes($request));
 
             DB::beginTransaction(); // Start the database transaction
 

@@ -434,7 +434,7 @@ class MyAppraisalController extends Controller
                 'attachment'    => 'nullable|array',
                 'attachment.*'  => AppraisalUploadLimit::forUploader()->fileRule(),
                 ...KPIService::MONTHLY_FILE_RULES,
-            ], KPIService::MONTHLY_FILE_MESSAGES);
+            ], [...KPIService::MONTHLY_FILE_MESSAGES, ...AppraisalUploadLimit::FILE_MESSAGES], AppraisalUploadLimit::fileAttributes($request));
 
             AppraisalUploadLimit::forUploader()->validate($request);
 
@@ -761,7 +761,7 @@ class MyAppraisalController extends Controller
             'keep_files'    => 'nullable|array',
             'keep_files.*'  => 'string',
             ...KPIService::MONTHLY_FILE_RULES,
-        ], KPIService::MONTHLY_FILE_MESSAGES);
+        ], [...KPIService::MONTHLY_FILE_MESSAGES, ...AppraisalUploadLimit::FILE_MESSAGES], AppraisalUploadLimit::fileAttributes($request));
 
         // Normalisasi formData (sesuai logic kamu)
         $formData = $validated['formData'];
