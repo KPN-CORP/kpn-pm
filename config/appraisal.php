@@ -6,7 +6,7 @@ return [
     | Limit upload "Supporting documents" di form appraisal.
     |
     | Default 10MB total per appraisal. Kalau large_upload.enabled = true, karyawan yang employee_id-nya
-    | terdaftar di large_upload.employees (pemilik appraisal, bukan user yang login) memakai limit besar.
+    | terdaftar di large_upload.employees (user yang login / yang meng-upload, bukan pemilik appraisal) memakai limit besar.
     | Daftar kosong = tidak ada yang mendapat limit besar.
     |
     | per_save_mb = total file baru dalam satu kali simpan. Harus di bawah limit request Cloudflare (100MB

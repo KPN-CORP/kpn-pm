@@ -1151,11 +1151,11 @@ public function getTeamData(Request $request)
             'formGroupName' => 'required|string|min:5|max:100',
             'formData' => 'required|array',
             'attachment'    => 'nullable|array',
-            'attachment.*'  => AppraisalUploadLimit::for($request->input('employee_id'))->fileRule(),
+            'attachment.*'  => AppraisalUploadLimit::forUploader()->fileRule(),
             ...KPIService::MONTHLY_FILE_RULES,
         ], KPIService::MONTHLY_FILE_MESSAGES);
 
-        AppraisalUploadLimit::for($validatedData['employee_id'])->validate($request);
+        AppraisalUploadLimit::forUploader()->validate($request);
 
         // Cegah appraisal ganda: initiate hanya kalau karyawan belum punya appraisal di periode ini
         if (Appraisal::where('employee_id', $validatedData['employee_id'])->where('period', $period)->exists()) {
@@ -1341,7 +1341,7 @@ public function getTeamData(Request $request)
                 'formGroupName' => 'required|string|min:5|max:100',
                 'formData' => 'required|array',
                 'attachment'    => 'nullable|array',
-                'attachment.*'  => AppraisalUploadLimit::for($request->input('employee_id'))->fileRule(),
+                'attachment.*'  => AppraisalUploadLimit::forUploader()->fileRule(),
                 ...KPIService::MONTHLY_FILE_RULES,
             ], KPIService::MONTHLY_FILE_MESSAGES);
 
@@ -1486,7 +1486,7 @@ public function getTeamData(Request $request)
                     $files = array_values(array_filter($filesInput, fn($f) => $f instanceof UploadedFile));
                 }
 
-                AppraisalUploadLimit::for($validatedData['employee_id'])->validate($request, $kept);
+                AppraisalUploadLimit::forUploader()->validate($request, $kept);
 
                 $startIdx = count($kept);
                 foreach ($files as $i => $file) {

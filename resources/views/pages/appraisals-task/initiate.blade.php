@@ -162,7 +162,7 @@
                                         <label for="attachment_pm" class="form-label">Supporting documents for achievement result</label>
 
 
-                                        <x-attachment-limit :employee-id="$goal->employee_id" />
+                                        <x-attachment-limit />
                                         <div class="d-flex align-items-center gap-2">
                                             <input class="form-control form-control-sm"
                                                 id="attachment_pm"
