@@ -5,6 +5,7 @@ namespace App\Support;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -25,11 +26,13 @@ class AppraisalUploadLimit
     ) {}
 
     /**
-     * @param  mixed  $employeeId  pemilik appraisal, bukan user yang login
+     * Limit untuk user yang login (yang meng-upload), bukan pemilik appraisal.
      */
-    public static function for(mixed $employeeId): self
+    public static function forUploader(): self
     {
         $large = config('appraisal.large_upload');
+        $employeeId = Auth::user()?->employee_id;
+        $employeeId = $employeeId === null ? null : (string) $employeeId;
 
         if ($large['enabled'] && is_string($employeeId) && in_array($employeeId, $large['employees'], true)) {
             return new self($large['total_mb'], min($large['per_save_mb'], $large['total_mb']));

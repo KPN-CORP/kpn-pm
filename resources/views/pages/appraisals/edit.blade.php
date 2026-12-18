@@ -124,7 +124,7 @@
                                     <div class="mb-3">
                                         <label for="attachment" class="form-label">Supporting documents for achievement result</label>
                                         <input class="form-control" id="attachment_pm" name="attachment[]" type="file" multiple>
-                                        <x-attachment-limit :employee-id="$appraisal->employee_id" />
+                                        <x-attachment-limit />
                                         <div id="fileCards" class="d-flex flex-wrap gap-2 mt-2 align-items-center">
                                             @foreach ($existing as $path)
                                                 @php

@@ -1,7 +1,6 @@
-@props(['employeeId'])
 {{-- Info limit Supporting documents; appraisal.js membaca limit dari data attribute ini --}}
 @php
-    $limit = \App\Support\AppraisalUploadLimit::for($employeeId);
+    $limit = \App\Support\AppraisalUploadLimit::forUploader();
 @endphp
 <small id="totalSizeInfo" class="text-muted d-block mt-1" data-total-mb="{{ $limit->totalMb }}" data-per-save-mb="{{ $limit->perSaveMb }}">Total: 0 B / {{ $limit->totalMb }} MB</small>
 @if ($limit->perSaveMb)

@@ -432,11 +432,11 @@ class MyAppraisalController extends Controller
                 'formGroupName' => 'required|string|min:5|max:100',
                 'formData'      => 'required|array',
                 'attachment'    => 'nullable|array',
-                'attachment.*'  => AppraisalUploadLimit::for($request->input('employee_id'))->fileRule(),
+                'attachment.*'  => AppraisalUploadLimit::forUploader()->fileRule(),
                 ...KPIService::MONTHLY_FILE_RULES,
             ], KPIService::MONTHLY_FILE_MESSAGES);
 
-            AppraisalUploadLimit::for($validatedData['employee_id'])->validate($request);
+            AppraisalUploadLimit::forUploader()->validate($request);
 
             $formGroupName = $validatedData['formGroupName'];
             $formData = $validatedData['formData'];
@@ -756,7 +756,7 @@ class MyAppraisalController extends Controller
             'formData'      => 'required|array',
             // multi-file (baru)
             'attachment'    => 'nullable|array',
-            'attachment.*'  => AppraisalUploadLimit::for($request->input('employee_id'))->fileRule(), // per file; total dicek di bawah
+            'attachment.*'  => AppraisalUploadLimit::forUploader()->fileRule(), // per file; total dicek di bawah
             // daftar file lama yang dipertahankan
             'keep_files'    => 'nullable|array',
             'keep_files.*'  => 'string',
@@ -795,7 +795,7 @@ class MyAppraisalController extends Controller
         $kept = array_values(array_filter($kept, fn($p) => is_string($p) && $p !== ''));
 
         // Cek total (kept + new) sebelum ada file yang disimpan / dihapus
-        AppraisalUploadLimit::for($appraisal->employee_id)->validate($request, $kept);
+        AppraisalUploadLimit::forUploader()->validate($request, $kept);
 
         // Achievement KPI dihitung dari tracking bulanan yang diisi user (default goal achievement)
         $goal = Goal::where('employee_id', $appraisal->employee_id)->where('period', $appraisal->period)->first();
