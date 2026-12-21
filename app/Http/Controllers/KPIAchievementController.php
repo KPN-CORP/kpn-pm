@@ -210,10 +210,8 @@ class KPIAchievementController extends Controller
                 }
             }
 
-            $values = collect($formData[$i]['ach'])
-                ->filter(fn($v) => $v !== null && $v !== '')
-                ->values()
-                ->toArray();
+            // Bulan review period kosong yang sudah jatuh tempo dihitung 0
+            $values = KPIService::monthlyValues($formData[$i], $formData[$i]['ach'], $goal->period);
 
             $actual = $this->kpiService->aggregate(
                 $formData[$i]['calculation_method'] ?? 'last',
@@ -619,10 +617,8 @@ class KPIAchievementController extends Controller
                     }
                 }
 
-                $values = collect($formData[$i]['ach'])
-                    ->filter(fn($v) => $v !== null && $v !== '')
-                    ->values()
-                    ->toArray();
+                // Bulan review period kosong yang sudah jatuh tempo dihitung 0
+                $values = KPIService::monthlyValues($formData[$i], $formData[$i]['ach'], $goal->period);
 
                 $actual = $this->kpiService->aggregate(
                     $formData[$i]['calculation_method'] ?? 'last',

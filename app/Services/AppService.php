@@ -1321,11 +1321,12 @@ class AppService
             ->count();
 
         // Count for 360 appraisal notifications
-        // (dulu: appraisal != null && contributors->isEmpty())
+        // (dulu: appraisal != null && contributors->isEmpty(); sekarang 360 tidak menunggu
+        // karyawan memulai PA, cukup goal periode ini ada, sama dengan tabel 360 Task)
         $notif360 = ApprovalLayerAppraisal::where('approver_id', $user)
             ->whereNotIn('layer_type', ['manager', 'calibrator'])
             ->whereHas('employee', $hasCreatePaAccess)
-            ->whereHas('appraisal', function ($query) use ($period) {
+            ->whereHas('goal', function ($query) use ($period) {
                 $query->where('period', $period);
             })
             ->whereDoesntHave('contributors', function ($query) use ($user, $period) {

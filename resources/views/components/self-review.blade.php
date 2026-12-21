@@ -106,7 +106,9 @@
             data-target="{{ (float) ($data['target'] ?? 0) }}"
             data-type="{{ $data['type'] ?? 'Higher Better' }}"
             data-calc="{{ \App\Services\KPIService::normalizeCalcMethod($data['calculation_method'] ?? null) ?? 'last' }}"
-            data-review-period="{{ $data['review_period'] ?? '' }}">
+            data-review-period="{{ $data['review_period'] ?? '' }}"
+            data-fill-empty="{{ $canTrack ? 1 : 0 }}"
+            data-last-due-month="{{ $data['last_due_month'] ?? 12 }}">
             <div class="row g-3 mb-2">
                 <div class="col-md-5">
                     <small class="fw-bold text-uppercase d-block kpi-label mb-1">KPI {{ $index + 1 }}</small>
@@ -305,6 +307,14 @@
                     card.querySelectorAll('.read-only-month[data-value], .month-box.readonly-mode[data-value]').forEach(box => {
                         if (box.dataset.value !== '') tracked[+box.dataset.month] = parseFloat(box.dataset.value);
                     });
+                    // Sama dengan KPIService::monthlyValues: bulan review period kosong yang sudah jatuh tempo dihitung 0
+                    const reviewPeriod = parseInt(card.dataset.reviewPeriod, 10) || 0;
+                    const lastDue = parseInt(card.dataset.lastDueMonth, 10) || 0;
+                    if (card.dataset.fillEmpty === '1') {
+                        for (let month = 1; month <= lastDue; month++) {
+                            if (!(month in tracked) && (reviewPeriod <= 1 || month % reviewPeriod === 0)) tracked[month] = 0;
+                        }
+                    }
                     const values = Object.keys(tracked).sort((a, b) => a - b).map(m => tracked[m]);
                     const actual = Math.round(aggregate(card.dataset.calc, values, parseInt(card.dataset.reviewPeriod)) * 100) / 100;
                     const percent = achievement(actual, parseFloat(card.dataset.target) || 0, card.dataset.type);

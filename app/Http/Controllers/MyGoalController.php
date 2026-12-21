@@ -208,10 +208,8 @@ class MyGoalController extends Controller
                     ? $achievementData[$kpiId]['approval_status']
                     : array_fill(1, 12, null);
 
-                $values = collect($kpi['ach'])
-                    ->filter(fn($v) => $v !== null && $v !== '')
-                    ->values()
-                    ->toArray();
+                // Bulan review period kosong yang sudah jatuh tempo dihitung 0
+                $values = KPIService::monthlyValues($kpi, $kpi['ach'], $request->goal->period);
 
                 $actual = $this->kpiService->aggregate(
                     $kpi['calculation_method'] ?? 'last',

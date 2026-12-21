@@ -182,7 +182,9 @@ input[type=number] {
             data-target="{{ is_numeric($data['target'] ?? null) ? (float) $data['target'] : 0 }}"
             data-type="{{ $data['type'] ?? 'Higher Better' }}"
             data-calc-method="{{ \App\Services\KPIService::normalizeCalcMethod($data['calculation_method'] ?? null) ?? 'last' }}"
-            data-review-period="{{ $data['review_period'] ?? '' }}">
+            data-review-period="{{ $data['review_period'] ?? '' }}"
+            data-fill-empty="{{ \App\Services\KPIService::canTrackAchievement($data) ? 1 : 0 }}"
+            data-last-due-month="{{ \App\Services\KPIService::lastDueMonth($goal->period) }}">
             <div class="card-body p-3 p-md-4">
                 <input type="hidden" name="kpi_id[]" value="{{ $data['kpi_id'] ?? '' }}">
                 <input type="hidden" name="goal_id" value="{{ $id }}">
@@ -771,12 +773,25 @@ function achievementPercent(actual, target, type) {
     }
 }
 
+// Sama dengan KPIService::monthlyValues: bulan review period kosong yang sudah jatuh tempo dihitung 0
 function recalcAchievement(card) {
-    const values = [];
+    const reviewPeriodRaw = parseInt(card.dataset.reviewPeriod, 10) || 0;
+    const fillEmpty = card.dataset.fillEmpty === '1';
+    const lastDue = parseInt(card.dataset.lastDueMonth, 10) || 0;
+    const byMonth = {};
     card.querySelectorAll('.input-compact').forEach(input => {
-        const raw = input.value.replace(/,/g, '').trim();
-        if (raw !== '' && !isNaN(raw)) values.push(parseFloat(raw));
+        byMonth[parseInt(input.dataset.month, 10)] = input.value.replace(/,/g, '').trim();
     });
+
+    const values = [];
+    for (let month = 1; month <= 12; month++) {
+        const raw = byMonth[month] ?? '';
+        if (raw !== '' && !isNaN(raw)) {
+            values.push(parseFloat(raw));
+        } else if (fillEmpty && month <= lastDue && (reviewPeriodRaw <= 1 || month % reviewPeriodRaw === 0)) {
+            values.push(0);
+        }
+    }
 
     const target = parseFloat(card.dataset.target) || 0;
     const reviewPeriod = parseInt(card.dataset.reviewPeriod, 10);
