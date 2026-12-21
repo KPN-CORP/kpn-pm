@@ -695,10 +695,8 @@ class OnBehalfController extends Controller
                     : array_fill(1, 12, null);
             }
 
-            $values = collect($kpi['ach'])
-                ->filter(fn ($v) => $v !== null && $v !== '')
-                ->values()
-                ->toArray();
+            // Bulan review period kosong yang sudah jatuh tempo dihitung 0
+            $values = KPIService::monthlyValues($kpi, $kpi['ach'], $item->period);
 
             $actual = $this->kpiService->aggregate(
                 $kpi['calculation_method'] ?? 'last',

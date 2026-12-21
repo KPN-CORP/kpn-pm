@@ -342,7 +342,11 @@ public function getTeamData(Request $request)
         })
         ->where('approver_id', $user)
         ->whereIn('layer_type', ['peers', 'subordinate'])
-        ->has('approvalRequest')
+        // Review 360 tidak menunggu karyawan memulai PA (dulu ->has('approvalRequest'), yang juga
+        // tidak per periode). Cukup goal periode ini ada, karena form 360 dibangun dari goal.
+        ->whereHas('goal', function ($query) use ($period) {
+            $query->where('period', $period);
+        })
         ->get();
 
         // Periode berjalan: karyawan di luar assignment Propose 360 tidak
@@ -488,7 +492,7 @@ public function getTeamData(Request $request)
                 Session::flash('error', $incomplete);
                 return redirect()->route('appraisals-task');
             }
-            $goalData = KPIService::withAchievementTracking($goalData, KPIService::achievementTracking($goal), KPIService::achievementFiles($goal));
+            $goalData = KPIService::withAchievementTracking($goalData, KPIService::achievementTracking($goal), KPIService::achievementFiles($goal), $goal->period);
         } else {
             Session::flash('error', "Goal for $period are not found.");
             return redirect()->back();
@@ -537,7 +541,7 @@ public function getTeamData(Request $request)
         if ($goal) {
             $goalData = is_array($goal->form_data) ? $goal->form_data : json_decode($goal->form_data, true);
             $employeeForms = $this->employeeAppraisalForms($request->id, $period);
-            $goalData = KPIService::withAchievementTracking($goalData, KPIService::achievementTracking($goal, $employeeForms), KPIService::achievementFiles($goal, $employeeForms));
+            $goalData = KPIService::withAchievementTracking($goalData, KPIService::achievementTracking($goal, $employeeForms), KPIService::achievementFiles($goal, $employeeForms), $goal->period);
         } else {
             Session::flash('error', "Goals for not found.");
             return redirect()->back();
@@ -653,7 +657,8 @@ public function getTeamData(Request $request)
             $goalData = KPIService::withAchievementTracking(
                 json_decode($goals->form_data, true),
                 KPIService::achievementTracking($goals, $trackingForms),
-                KPIService::achievementFiles($goals, $trackingForms)
+                KPIService::achievementFiles($goals, $trackingForms),
+                $goals->period
             );
         } else {
             Session::flash('error', "Goals for not found.");
@@ -1406,11 +1411,24 @@ public function getTeamData(Request $request)
                 ->where('period', $period)
                 ->value('id');
 
-            if (!$appraisalId) {
+            $is360 = in_array($contributorData->layer_type, ['peers', 'subordinate'], true);
+
+            if (!$appraisalId && !$is360) {
                 throw new DomainException("Appraisal for this employee has not been initiated for period $period yet.");
             }
 
-            AppraisalContributor::relinkOrphans($validatedData['employee_id'], $period, $appraisalId);
+            if ($appraisalId) {
+                AppraisalContributor::relinkOrphans($validatedData['employee_id'], $period, $appraisalId);
+            } else {
+                // Review 360 boleh diisi sebelum karyawan memulai PA. Disimpan dengan appraisal_id
+                // sementara (UUID yang tidak ada di tabel appraisals); relinkOrphans menautkannya ke
+                // appraisal karyawan saat PA dibuat. Draft yang sudah ada dipakai ulang id-nya supaya
+                // submit berikutnya meng-update baris yang sama, bukan membuat baris baru.
+                $appraisalId = AppraisalContributor::where('employee_id', $validatedData['employee_id'])
+                    ->where('contributor_id', $contributorData->approver_id)
+                    ->where('period', $period)
+                    ->value('appraisal_id') ?? (string) Str::uuid();
+            }
 
             // Simpan atau update AppraisalContributor
             AppraisalContributor::updateOrCreate(

@@ -353,7 +353,7 @@ class MyAppraisalController extends Controller
         if ($goalChecked) {
             $goalData = is_array($goal->form_data) ? $goal->form_data : json_decode($goal->form_data, true);
             // Achievement tracking default dari goal achievement, bisa diedit di form appraisal
-            $goalData = KPIService::withAchievementTracking($goalData, KPIService::achievementTracking($goal), KPIService::achievementFiles($goal));
+            $goalData = KPIService::withAchievementTracking($goalData, KPIService::achievementTracking($goal), KPIService::achievementFiles($goal), $goal->period);
         } else {
             Session::flash('error', "Your Goal for $period are not found.");
             return redirect()->route('appraisals');
@@ -655,7 +655,8 @@ class MyAppraisalController extends Controller
             $goalData = KPIService::withAchievementTracking(
                 $goalData,
                 KPIService::achievementTracking($goal, $formData['formData'] ?? []),
-                KPIService::achievementFiles($goal, $formData['formData'] ?? [])
+                KPIService::achievementFiles($goal, $formData['formData'] ?? []),
+                $goal->period
             );
 
             

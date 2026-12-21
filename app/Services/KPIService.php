@@ -282,16 +282,58 @@ class KPIService
     }
 
     /**
+     * Bulan terakhir yang sudah jatuh tempo untuk periode goal: tahun lalu = 12, tahun berjalan = bulan
+     * sekarang, tahun depan = 0. Periode tidak diketahui dianggap sudah lewat (12).
+     */
+    public static function lastDueMonth($period): int
+    {
+        if ($period === null || $period === '') {
+            return 12;
+        }
+
+        $year = (int) $period;
+        $now = now();
+
+        if ($year < $now->year) {
+            return 12;
+        }
+
+        return $year > $now->year ? 0 : $now->month;
+    }
+
+    /**
+     * Nilai bulanan (urut bulan) yang dipakai aggregate. Bulan review period yang kosong dan sudah
+     * jatuh tempo (lihat lastDueMonth) dihitung 0, supaya Min/Last/Average tidak melewati bulan kosong.
+     * Bulan yang belum jatuh tempo dan kosong diabaikan. KPI tanpa Review Period / Calc Method
+     * tidak ditambah 0 (perilaku lama).
+     *
+     * @param  array  $months  [1..12 => value|null]
+     */
+    public static function monthlyValues(array $kpi, array $months, $period = null): array
+    {
+        $fillEmpty = self::canTrackAchievement($kpi);
+        $lastDue = self::lastDueMonth($period);
+        $values = [];
+
+        for ($month = 1; $month <= 12; $month++) {
+            $value = $months[$month] ?? null;
+
+            if ($value !== null && $value !== '') {
+                $values[] = (float) $value;
+            } elseif ($fillEmpty && $month <= $lastDue && self::isTrackedMonth($month, $kpi['review_period'])) {
+                $values[] = 0.0;
+            }
+        }
+
+        return $values;
+    }
+
+    /**
      * Actual satu KPI dari tracking bulanan, pakai calculation method KPI tersebut. Tanpa nilai = 0.
      */
-    public static function trackingActual(array $kpi, array $months): float
+    public static function trackingActual(array $kpi, array $months, $period = null): float
     {
-        $values = collect($months)
-            ->sortKeys()
-            ->filter(fn ($v) => $v !== null && $v !== '')
-            ->map(fn ($v) => (float) $v)
-            ->values()
-            ->toArray();
+        $values = self::monthlyValues($kpi, $months, $period);
 
         return empty($values)
             ? 0
@@ -301,12 +343,14 @@ class KPIService
     /**
      * Isi $goalData[i] dengan 'ach', 'actual' dan 'achievement_percent' untuk ditampilkan di form appraisal.
      */
-    public static function withAchievementTracking(array $goalData, array $tracking, array $files = []): array
+    public static function withAchievementTracking(array $goalData, array $tracking, array $files = [], $period = null): array
     {
         foreach ($goalData as $index => &$kpi) {
             $kpi['ach'] = $tracking[$index] ?? array_fill(1, 12, null);
             $kpi['ach_file'] = $files[$index] ?? array_fill(1, 12, null);
-            $kpi['actual'] = self::trackingActual($kpi, $kpi['ach']);
+            $kpi['actual'] = self::trackingActual($kpi, $kpi['ach'], $period);
+            // Dipakai preview JS di form appraisal (bulan kosong s.d. bulan ini dihitung 0)
+            $kpi['last_due_month'] = self::lastDueMonth($period);
             $kpi['achievement_percent'] = round(self::achievement(
                 $kpi['actual'],
                 (float) ($kpi['target'] ?? 0),
@@ -336,7 +380,7 @@ class KPIService
                 if ($files !== null) {
                     $form[$index]['ach_file'] = $files[$index] ?? array_fill(1, 12, null);
                 }
-                $form[$index]['achievement'] = (string) self::trackingActual($kpi, $months);
+                $form[$index]['achievement'] = (string) self::trackingActual($kpi, $months, $goal->period);
             }
         }
 

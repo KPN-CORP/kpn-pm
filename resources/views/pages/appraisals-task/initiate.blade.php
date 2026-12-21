@@ -176,14 +176,11 @@
                                         <div id="fileCards" class="d-flex flex-wrap gap-2 align-items-center mt-2"></div>
                                     </div>
                                 </div>
-                                <div class="col-md">
-                                    <div class="mb-3 text-end">
-                                        <a data-id="submit_draft" data-step="review" type="button" class="btn btn-sm btn-outline-secondary submit-draft"><span class="spinner-border spinner-border-sm me-1 d-none" aria-hidden="true"></span>{{ __('Save as Draft') }}</a>
-                                    </div>
-                                </div>
                             </div>
                             <div class="d-flex justify-content-center py-2">
                                 <a type="button" class="btn btn-light border me-3 prev-btn" style="display: none;"><i class="ri-arrow-left-line"></i>{{ __('Prev') }}</a>
+                                {{-- Save as Draft di samping Next/Submit (dulu btn-sm abu-abu di pojok kanan, banyak user tidak sadar) --}}
+                                <a data-id="submit_draft" data-step="review" type="button" class="btn btn-outline-primary me-3 submit-draft"><span class="spinner-border spinner-border-sm me-1 d-none" aria-hidden="true"></span><i class="ri-save-line me-1"></i>{{ __('Save as Draft') }}</a>
                                 <a type="button" class="btn btn-primary next-btn">{{ __('Next') }} <i class="ri-arrow-right-line"></i></a>
                                 @if ($filteredFormDatas['viewCategory']=="detail")
                                     <a href="{{ route('appraisals-task') }}" class="btn btn-outline-primary px-md-4">{{ __('Close') }}</a>

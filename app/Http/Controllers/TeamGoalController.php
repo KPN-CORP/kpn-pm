@@ -167,7 +167,8 @@ class TeamGoalController extends Controller
                 
                 $formData = $this->parseGoalFormData(
                     json_decode($subordinate->goal->form_data, true),
-                    $achievementsByGoal[$subordinate->goal->id] ?? []
+                    $achievementsByGoal[$subordinate->goal->id] ?? [],
+                    $subordinate->goal->period
                 );
 
                 $subordinate->goal->form_data_parsed = $formData;
@@ -769,7 +770,7 @@ class TeamGoalController extends Controller
      * @param  array|null  $formData         goal->form_data yang sudah di-decode
      * @param  array       $achievementData  hasil KPIAchievementService untuk goal ini
      */
-    private function parseGoalFormData($formData, array $achievementData): array
+    private function parseGoalFormData($formData, array $achievementData, $period = null): array
     {
         $formData = is_array($formData) ? $formData : [];
 
@@ -786,11 +787,8 @@ class TeamGoalController extends Controller
                 ? $achievementData[$kpiId]['attachment']
                 : array_fill(1, 12, null);
 
-            // ambil values (non-null)
-            $values = collect($kpi['ach'])
-                ->filter(fn($v) => $v !== null && $v !== '')
-                ->values()
-                ->toArray();
+            // ambil values; bulan review period kosong yang sudah jatuh tempo dihitung 0
+            $values = KPIService::monthlyValues($kpi, $kpi['ach'], $period);
 
             // CALCULATE KPI
             $actual = $this->kpiService->aggregate(
@@ -867,7 +865,8 @@ class TeamGoalController extends Controller
 
         $goal->form_data_parsed = $this->parseGoalFormData(
             json_decode($goal->form_data, true),
-            KPIAchievementService::getByGoal($goal->id)
+            KPIAchievementService::getByGoal($goal->id),
+            $goal->period
         );
 
         $goal->achievement_status = $this->achievementStatus(

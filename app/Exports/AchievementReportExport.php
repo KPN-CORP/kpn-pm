@@ -12,11 +12,12 @@ use Maatwebsite\Excel\Concerns\WithMapping;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithChunkReading;
 use Maatwebsite\Excel\Concerns\WithEvents;
+use Maatwebsite\Excel\Concerns\WithStrictNullComparison;
 use Maatwebsite\Excel\Events\AfterSheet;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\Style\NumberFormat;
 
-class AchievementReportExport implements FromQuery, WithMapping, WithHeadings, WithChunkReading, WithEvents
+class AchievementReportExport implements FromQuery, WithMapping, WithHeadings, WithChunkReading, WithEvents, WithStrictNullComparison
 {
     protected $groupCompany, $location, $company, $period;
     protected $permissionLocations, $permissionCompanies, $permissionGroupCompanies;
@@ -56,7 +57,7 @@ class AchievementReportExport implements FromQuery, WithMapping, WithHeadings, W
             if (!empty($this->company)) $q->whereIn('contribution_level_code', $this->company);
         });
 
-        return $query->select('id', 'employee_id', 'form_data');
+        return $query->select('id', 'employee_id', 'period', 'form_data');
     }
 
     public function map($item): array
@@ -72,7 +73,8 @@ class AchievementReportExport implements FromQuery, WithMapping, WithHeadings, W
         foreach ($formData as $kpiIndex => $kpi) {
             $kpiId = $kpi['kpi_id'] ?? null;
             $ach = $kpiId && isset($achievementData[$kpiId]['ach']) ? $achievementData[$kpiId]['ach'] : array_fill(1, 12, null);
-            $values = collect($ach)->filter(fn($v) => $v !== null && $v !== '')->values()->toArray();
+            // Bulan review period kosong yang sudah jatuh tempo dihitung 0
+            $values = KPIService::monthlyValues($kpi, $ach, $item->period);
 
             $actual = app(KPIService::class)->aggregate($kpi['calculation_method'] ?? 'last', $values, $kpi['review_period'] ?? null);
             $achievement = $isEmptyAchievement ? 0 : app(KPIService::class)->achievement($actual, (float)($kpi['target'] ?? 0), $kpi['type'] ?? 'Higher Better');

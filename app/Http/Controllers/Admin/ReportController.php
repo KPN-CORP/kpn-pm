@@ -151,10 +151,8 @@ class ReportController extends Controller
                 // ========================
                 // HITUNG ACTUAL & ACHIEVEMENT
                 // ========================
-                $values = collect($kpi['ach'])
-                    ->filter(fn($v) => $v !== null && $v !== '')
-                    ->values()
-                    ->toArray();
+                // Bulan review period kosong yang sudah jatuh tempo dihitung 0
+                $values = KPIService::monthlyValues($kpi, $kpi['ach'], $item->period);
 
                 $actual = $this->kpiService->aggregate(
                     $kpi['calculation_method'] ?? 'last',
@@ -660,7 +658,7 @@ class ReportController extends Controller
                 $kpi['attachment'] = $kpiId && isset($achievementData[$kpiId]['attachment']) ? $achievementData[$kpiId]['attachment'] : array_fill(1, 12, null);
                 $kpi['approval_status'] = $kpiId && isset($achievementData[$kpiId]['approval_status']) ? $achievementData[$kpiId]['approval_status'] : array_fill(1, 12, null);
 
-                $values = collect($kpi['ach'])->filter(fn($v) => $v !== null && $v !== '')->values()->toArray();
+                $values = KPIService::monthlyValues($kpi, $kpi['ach'], $item->period);
                 $actual = $this->kpiService->aggregate($kpi['calculation_method'] ?? 'last', $values, $kpi['review_period'] ?? null);
                 $achievementValue = $isEmptyAchievement ? 0 : $this->kpiService->achievement($actual, (float)($kpi['target'] ?? 0), $kpi['type'] ?? 'Higher Better');
 
