@@ -4,16 +4,23 @@
         <div class="card-header">
             <div class="row">
               <div class="col-md-auto text-center">
-                  <button class="btn btn-outline-primary btn-sm px-2 my-1 me-1 filter-btn" data-id="all">{{ __('All Task') }}</button>
-                  <button class="btn btn-outline-primary btn-sm px-2 my-1 me-1 filter-btn" data-id="draft">Draft</button>
-                  <button class="btn btn-outline-primary btn-sm px-2 my-1 me-1 filter-btn" data-id="waiting for revision">{{ __('Waiting For Revision') }}</button>
-                  <button class="btn btn-outline-primary btn-sm px-2 my-1 me-1 filter-btn" data-id="waiting for approval">{{ __('Pending') }}</button>
-                  <button class="btn btn-outline-primary btn-sm px-2 my-1 me-1 filter-btn" data-id="approved">{{ __('Approved') }}</button>
+                  @foreach ([
+                      'all' => __('All Task'),
+                      'Draft' => 'Draft',
+                      'Rejected' => __('Waiting For Revision'),
+                      'Pending' => __('Pending'),
+                      'Approved' => __('Approved'),
+                      'via_pa' => __('Filled in PA Only'),
+                      'not_filled' => __('Achievement Not Filled'),
+                      'no_goal' => __('No Goal Yet'),
+                  ] as $statusKey => $statusLabel)
+                  <button class="btn btn-outline-primary btn-sm px-2 my-1 me-1 achievement-status-btn {{ $statusKey === 'all' ? 'active' : '' }}" data-status="{{ $statusKey }}" title="{{ \App\Services\AchievementReportService::statusHint($statusKey) }}">{{ $statusLabel }}</button>
+                  @endforeach
               </div>
             </div>
           </div>
         <div class="card-body">
-            <table class="table table-sm table-hover nowrap align-middle w-100" id="adminReportTable" cellspacing="0">
+            <table class="table table-sm table-hover nowrap align-middle w-100" id="adminAchievementTable" data-url="{{ route('admin.reports.achievement-data') }}" data-filters="{{ json_encode($filters) }}" cellspacing="0">
                 <thead class="thead-light">
                     <tr>
                         <th>Employees</th>
@@ -25,48 +32,6 @@
                     </tr>
                 </thead>
                 <tbody>
-                    @foreach ($data as $row)
-                    <tr>
-                        <td>
-                            <p class="m-0">{{ optional($row->employee)->fullname ?? '-' }} <span class="text-muted">{{ $row->employee_id ?? '-' }}</span></p>
-                        </td>
-                        <td class="text-center">
-                            <a href="javascript:void(0)" class="btn btn-light btn-sm font-weight-medium btn-achievement-detail" data-detail-url="{{ route('admin.reports.achievement-detail', $row->id) }}"><i class="ri-search-line"></i></a>
-                        </td>
-                        <td class="text-center">
-                            @php
-                                $achievement = $row->achievement;
-                            @endphp
-
-                            <a href="javascript:void(0)"
-                            data-bs-content="{{
-                                    optional($achievement)->approval_status == 'Pending'
-                                    ? optional($achievement)->approval_status
-                                    : (optional($achievement)->approvalLayer
-                                        ? 'Manager L'.optional($achievement)->approvalLayer.' : '.optional($achievement)->name
-                                        : optional($achievement)->name)
-                                }}"
-                            class="badge {{
-                                    optional($achievement)->approval_status == 'Approved'
-                                    ? 'bg-success'
-                                    : 'bg-secondary'
-                            }}">
-                            {{ optional($achievement)->approval_status ?? '-' }}
-                            </a>
-                        </td>
-                        <td>
-                            {{ $row->period }}
-                        </td>
-                        <td class="text-center">
-                            {{ optional($row->achievement)->formatted_created_at ?? '-' }}
-                        </td>
-
-                        <td class="text-center">
-                            {{ optional($row->achievement)->formatted_updated_at ?? '-' }}
-                        </td>
-
-                    </tr>
-                    @endforeach
                 </tbody>
             </table>
         </div>
@@ -126,6 +91,7 @@
                 })
                 .then(function (html) {
                     content.innerHTML = html;
+                    initMiniProgress(content);
                 })
                 .catch(function () {
                     content.innerHTML = placeholder.replace(/<div class="p-5[\s\S]*?<\/div>\s*<\/div>/,

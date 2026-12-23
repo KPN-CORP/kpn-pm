@@ -17,6 +17,7 @@ use App\Models\Goal;
 use App\Models\Location;
 use App\Models\Report;
 use App\Models\Schedule;
+use App\Services\AchievementReportService;
 use App\Services\KPIAchievementService;
 use App\Services\KPIService;
 use App\Support\GoalOptions;
@@ -41,14 +42,16 @@ class ReportController extends Controller
     protected $category;
     protected $path;
     protected $kpiService;
+    protected $achievementReport;
     
-    public function __construct(KPIService $kpiService)
+    public function __construct(KPIService $kpiService, AchievementReportService $achievementReport)
     {
         $this->category = 'Goals';
         $this->roles = Auth::user()->roles;
         $this->path = base_path('resources/goal.json');
 
         $this->kpiService = $kpiService;
+        $this->achievementReport = $achievementReport;
         
         $restrictionData = [];
         if(!is_null($this->roles)){
@@ -232,7 +235,7 @@ class ReportController extends Controller
     {
         $goal = Goal::with(['employee', 'achievement.approver'])->where('id', $goalId)->firstOrFail();
 
-        $this->authorizeReportEmployee($goal->employee);
+        $this->authorizeAchievementGoal($goal);
 
         $approvalLayers = ApprovalLayer::where('employee_id', $goal->employee_id)
             ->where('layer', 1)
@@ -246,6 +249,169 @@ class ReportController extends Controller
         );
 
         return view('reports-admin.partials.achievement-detail', ['row' => $row]);
+    }
+
+    /**
+     * Isi modal achievement yang diisi lewat form PA.
+     */
+    public function achievementPaDetail($goalId)
+    {
+        $goal = Goal::with('employee')->where('id', $goalId)->firstOrFail();
+
+        $row = $this->authorizeAchievementGoal($goal);
+        abort_unless($row->pa, 404);
+
+        $goal->formData = $row->pa['kpis'];
+
+        return view('reports-admin.partials.achievement-detail', [
+            'row' => $goal,
+            'paSource' => $row->pa['source'],
+            'paDiffers' => $row->paDiffers,
+        ]);
+    }
+
+    /**
+     * Popup hanya boleh membuka goal yang juga tampil di report milik user.
+     */
+    private function authorizeAchievementGoal(Goal $goal)
+    {
+        $query = $this->achievementReport->query((int) $goal->period, [], $this->achievementRestriction());
+        $rows = $this->achievementReport->withSources($query->where('g.id', $goal->id))->get();
+
+        abort_if($rows->isEmpty(), 403);
+
+        return $this->achievementReport->hydrate($rows)->first();
+    }
+
+    private function achievementRestriction(): array
+    {
+        return [
+            'group_company' => $this->permissionGroupCompanies,
+            'contribution_level_code' => $this->permissionCompanies,
+            'work_area_code' => $this->permissionLocations,
+        ];
+    }
+
+    /**
+     * Endpoint server-side DataTables untuk report Achievement.
+     */
+    public function achievementData(Request $request)
+    {
+        $request->validate([
+            'filterYear' => 'nullable|integer',
+            'group_company' => 'nullable|array',
+            'location' => 'nullable|array',
+            'company' => 'nullable|array',
+            'search.value' => 'nullable|string',
+        ]);
+
+        $report = $this->achievementReport;
+        $period = (int) ($request->input('filterYear') ?: date('Y'));
+        $query = $report->query($period, $request->only(['group_company', 'location', 'company']), $this->achievementRestriction());
+        $total = (clone $query)->count();
+
+        $report->withSources($query);
+        $status = $report->statusSql();
+        $createdAt = "COALESCE(k.created_at, IF($status = 'via_pa', a.created_at, NULL))";
+        $updatedAt = "COALESCE(k.updated_at, IF($status = 'via_pa', a.updated_at, NULL))";
+
+        // Tombol status di atas tabel
+        $tab = $request->input('status');
+        if ($tab && $tab !== 'all') {
+            $query->whereRaw("$status = ?", [$tab]);
+        }
+
+        // Pencarian bebas per kata, mencakup semua kolom yang tampil.
+        $statuses = ['Draft', 'Pending', 'Approved', 'Rejected', $report::VIA_PA, $report::NOT_FILLED, $report::NO_GOAL];
+        $words = preg_split('/\s+/', trim((string) $request->input('search.value')), -1, PREG_SPLIT_NO_EMPTY);
+        foreach ($words as $word) {
+            $like = '%'.addcslashes($word, '%_\\').'%';
+            $matches = array_values(array_filter($statuses, fn ($s) => str_contains(
+                mb_strtolower($report::statusLabel($s).' '.__($s)), mb_strtolower($word)
+            )));
+
+            $query->where(function ($w) use ($word, $like, $matches, $status, $createdAt, $updatedAt, $period) {
+                $w->where('employees_pa.fullname', 'like', $like)
+                    ->orWhere('employees_pa.employee_id', 'like', $like)
+                    ->orWhereRaw("DATE_FORMAT($createdAt, '%d %b %Y %l:%i%p') LIKE ?", [$like])
+                    ->orWhereRaw("DATE_FORMAT($updatedAt, '%d %b %Y %l:%i%p') LIKE ?", [$like]);
+
+                if ($matches) {
+                    $w->orWhereRaw("$status IN (".implode(',', array_fill(0, count($matches), '?')).')', $matches);
+                }
+                if (str_contains(mb_strtolower(__('Resigned')), mb_strtolower($word))) {
+                    $w->orWhereNotNull('employees_pa.deleted_at');
+                }
+                if (str_contains((string) $period, $word)) {
+                    $w->orWhereRaw('1 = 1');
+                }
+            });
+        }
+
+        $filtered = $words || ($tab && $tab !== 'all') ? (clone $query)->count() : $total;
+
+        $orderable = [0 => 'employees_pa.fullname', 2 => $status, 4 => $createdAt, 5 => $updatedAt];
+        $column = $orderable[(int) $request->input('order.0.column', 0)] ?? 'employees_pa.fullname';
+        $direction = $request->input('order.0.dir') === 'desc' ? 'desc' : 'asc';
+        $length = (int) $request->input('length', 50);
+
+        $rows = $query->orderByRaw("$column $direction")
+            ->orderBy('employees_pa.fullname')
+            ->orderBy('employees_pa.employee_id')
+            ->offset(max(0, (int) $request->input('start', 0)))
+            ->limit($length > 0 ? min($length, 100) : 100)
+            ->get();
+
+        $report->hydrate($rows);
+        $approvers = Employee::whereIn('employee_id', $rows->pluck('current_approver_employee_id')->filter())->pluck('fullname', 'employee_id');
+
+        return response()->json([
+            'draw' => (int) $request->input('draw'),
+            'recordsTotal' => $total,
+            'recordsFiltered' => $filtered,
+            'data' => $rows->map(fn ($row) => $this->achievementCells($row, $period, $approvers))->all(),
+        ]);
+    }
+
+    private function achievementCells($row, int $period, $approvers): array
+    {
+        $viaPa = $row->status === AchievementReportService::VIA_PA;
+        $date = fn ($value) => $value ? Carbon::parse($value)->format('d M Y g:ia') : '-';
+        $button = fn ($url, $class, $icon, $title) => '<a href="javascript:void(0)" class="btn '.$class.' btn-sm font-weight-medium btn-achievement-detail me-1"'
+            .' title="'.e($title).'" data-detail-url="'.e($url).'"><i class="'.$icon.'"></i></a>';
+
+        $details = '';
+        if ($row->achievement_id) {
+            $details .= $button(route('admin.reports.achievement-detail', $row->goal_id), 'btn-light', 'ri-search-line', __('Achievement'));
+        }
+        if ($row->pa) {
+            $details .= $button(
+                route('admin.reports.achievement-pa-detail', $row->goal_id),
+                $row->paDiffers ? 'btn-warning' : 'btn-outline-primary',
+                'ri-file-user-line',
+                $row->paDiffers ? __('Achievement from PA (differs from Achievement menu)') : __('Achievement from PA')
+            );
+        }
+
+        $badge = match ($row->status) {
+            'Approved' => 'bg-success',
+            AchievementReportService::VIA_PA => 'bg-info',
+            AchievementReportService::NOT_FILLED, AchievementReportService::NO_GOAL => 'bg-light text-dark border',
+            default => 'bg-secondary',
+        };
+        $approver = $row->current_approver_employee_id
+            ? ($approvers[$row->current_approver_employee_id] ?? '-').' ('.$row->current_approver_employee_id.')'
+            : '';
+
+        return [
+            '<p class="m-0">'.e($row->fullname ?? '-').' <span class="text-muted">'.e($row->employee_id).'</span>'
+                .($row->deleted_at ? ' <span class="badge bg-warning text-dark">'.e(__('Resigned')).'</span>' : '').'</p>',
+            $details ?: '-',
+            '<span class="badge '.$badge.'" title="'.e($approver ?: AchievementReportService::statusHint($row->status)).'">'.e(AchievementReportService::statusLabel($row->status)).'</span>',
+            $period,
+            $date($row->ach_created_at ?? ($viaPa ? $row->pa_created_at : null)),
+            $date($row->ach_updated_at ?? ($viaPa ? $row->pa_updated_at : null)),
+        ];
     }
 
     /**
@@ -494,54 +660,8 @@ class ReportController extends Controller
             return view($route, compact('data', 'link', 'filters'));
         } elseif ($report_type === 'Achievement') {
             
-            $query = Goal::with([
-                'employee',
-                'achievement.approver'
-            ])->whereHas('achievement.approver');
-
-            $query->whereHas('employee', function ($q) use ($group_company, $location, $company) {
-                if (!empty($group_company)) {
-                    $q->whereIn('group_company', $group_company);
-                }
-
-                if (!empty($location)) {
-                    $q->whereIn('work_area_code', $location);
-                }
-
-                if (!empty($company)) {
-                    $q->whereIn('contribution_level_code', $company);
-                }
-            });
-
-            $query->where('period', $period ?? date('Y'));
-
-            $data = $query->get();
-
-            $approvalLayers = ApprovalLayer::whereIn(
-                'employee_id',
-                $data->pluck('employee_id')->filter()->unique()
-            )
-            ->where('layer', 1)
-            ->get()
-            ->keyBy(function ($item) {
-                return $item->employee_id . '-' . $item->approver_id;
-            });
-
-            // Satu query achievement untuk semua goal di halaman ini, bukan
-            // satu query per goal.
-            $achievementsByGoal = KPIAchievementService::getByGoals($data->pluck('id'));
-
-            // Logika per-baris dipindah ke decorateAchievementGoal() supaya
-            // endpoint modal (achievementDetail) memakai perhitungan yang
-            // persis sama — angka di tabel dan di modal tidak bisa berbeda.
-            $data->map(function ($item) use ($approvalLayers, $achievementsByGoal) {
-                return $this->decorateAchievementGoal(
-                    $item,
-                    $achievementsByGoal[$item->id] ?? [],
-                    $approvalLayers
-                );
-            });
-
+            // Baris dimuat per halaman lewat achievementData().
+            $data = collect();
             $route = 'reports-admin.achievement';
         }else {
             $data = collect(); // Empty collection for unknown report types

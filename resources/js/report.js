@@ -7,6 +7,69 @@ function hideLoader() {
 import bootstrap from "bootstrap/dist/js/bootstrap.bundle.min.js";
 import { initializePopovers } from "./popovers";
 
+// Report Achievement: semua karyawan (ribuan baris), jadi dimuat per halaman
+// dari server. Mengembalikan false kalau report yang tampil bukan Achievement.
+function initAchievementTable() {
+    const customsearch = $("#customsearch");
+    let searchTimer = null;
+
+    // Lepas handler dari tabel sebelumnya (report diganti / filter di-apply)
+    customsearch.off(".achievement");
+
+    const table = document.getElementById("adminAchievementTable");
+    if (!table) {
+        return false;
+    }
+
+    let status = "all";
+
+    const dataTable = $(table).DataTable({
+        serverSide: true,
+        processing: true,
+        ajax: {
+            url: table.dataset.url,
+            type: "POST",
+            headers: { "X-CSRF-TOKEN": $('meta[name="csrf-token"]').attr("content") },
+            data: function (params) {
+                const filters = JSON.parse(table.dataset.filters);
+                params.filterYear = filters.period;
+                params.group_company = filters.group_company;
+                params.location = filters.location;
+                params.company = filters.company;
+                params.status = status;
+            },
+        },
+        columnDefs: [
+            { targets: [1, 3], orderable: false },
+            { targets: [1, 2, 4, 5], className: "text-center" },
+        ],
+        order: [[0, "asc"]],
+        search: { search: customsearch.val() || "" },
+        dom: "lrtip",
+        lengthMenu: [10, 25, 50, 100],
+        pageLength: 50,
+        scrollCollapse: true,
+        scrollX: true,
+    });
+
+    customsearch.on("input.achievement", function () {
+        const value = this.value;
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(function () {
+            dataTable.search(value).draw();
+        }, 400);
+    });
+
+    $(".achievement-status-btn").on("click", function () {
+        $(".achievement-status-btn").removeClass("active");
+        $(this).addClass("active");
+        status = $(this).data("status");
+        dataTable.draw();
+    });
+
+    return true;
+}
+
 function adminReportType(val) {
     $("#report_type").val(val);
     const reportForm = $("#admin_report_filter");
@@ -39,6 +102,11 @@ function adminReportType(val) {
                     'report_content'
                 )
             );
+
+            if (initAchievementTable()) {
+                hideLoader();
+                return;
+            }
 
             const reportGoalsTable = $("#adminReportTable").DataTable({
                 dom: "lrtip",
@@ -144,6 +212,12 @@ document.addEventListener("DOMContentLoaded", function () {
             success: function (data) {
                 reportContentDiv.html(data); // Update report content
                 exportButton.removeClass("disabled"); // Enable export button
+
+                if (initAchievementTable()) {
+                    hideLoader();
+                    $("#offcanvas-cancel").click();
+                    return;
+                }
 
                 const reportGoalsTable = $("#adminReportTable").DataTable({
                     dom: "lrtip",

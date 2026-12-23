@@ -2,11 +2,9 @@
 
 namespace App\Exports;
 
-use App\Models\Goal;
-use App\Services\KPIAchievementService;
+use App\Services\AchievementReportService;
 use App\Services\KPIService;
-use Illuminate\Support\Facades\File;
-use Illuminate\Support\Facades\Log;
+use App\Support\GoalOptions;
 use Maatwebsite\Excel\Concerns\FromQuery;
 use Maatwebsite\Excel\Concerns\WithMapping;
 use Maatwebsite\Excel\Concerns\WithHeadings;
@@ -21,8 +19,6 @@ class AchievementReportExport implements FromQuery, WithMapping, WithHeadings, W
 {
     protected $groupCompany, $location, $company, $period;
     protected $permissionLocations, $permissionCompanies, $permissionGroupCompanies;
-    protected $options = [];
-    protected $path;
 
     public function __construct(
         $groupCompany, $location, $company, $period,
@@ -35,69 +31,73 @@ class AchievementReportExport implements FromQuery, WithMapping, WithHeadings, W
         $this->permissionLocations      = $permissionLocations;
         $this->permissionCompanies      = $permissionCompanies;
         $this->permissionGroupCompanies = $permissionGroupCompanies;
-        $this->path                     = base_path('resources/goal.json');
-
-        if (File::exists($this->path)) {
-            $this->options = json_decode(File::get($this->path), true) ?? [];
-        }
     }
 
     public function query()
     {
-        $query = Goal::with('employee')
-            ->where('period', $this->period ?? date('Y'))
-            ->whereHas('achievement');
+        $report = app(AchievementReportService::class);
 
-        $query->whereHas('employee', function ($q) {
-            if (!empty($this->permissionGroupCompanies)) $q->whereIn('group_company', $this->permissionGroupCompanies);
-            if (!empty($this->permissionCompanies)) $q->whereIn('contribution_level_code', $this->permissionCompanies);
-            if (!empty($this->permissionLocations)) $q->whereIn('work_area_code', $this->permissionLocations);
-            if (!empty($this->groupCompany)) $q->whereIn('group_company', $this->groupCompany);
-            if (!empty($this->location)) $q->whereIn('work_area_code', $this->location);
-            if (!empty($this->company)) $q->whereIn('contribution_level_code', $this->company);
-        });
+        // Semua karyawan, sama dengan yang tampil di layar report.
+        return $report->withSources($report->query((int) ($this->period ?: date('Y')), [
+            'group_company' => $this->groupCompany,
+            'location' => $this->location,
+            'company' => $this->company,
+        ], [
+            'group_company' => $this->permissionGroupCompanies,
+            'contribution_level_code' => $this->permissionCompanies,
+            'work_area_code' => $this->permissionLocations,
+        ]))->orderBy('employees_pa.fullname')->orderBy('employees_pa.employee_id');
+    }
 
-        return $query->select('id', 'employee_id', 'period', 'form_data');
+    /** Dipanggil Laravel Excel per chunk, sebelum map(). */
+    public function prepareRows($rows)
+    {
+        return app(AchievementReportService::class)->hydrate($rows);
     }
 
     public function map($item): array
     {
-        $rows = [];
-        $formData = json_decode($item->form_data, true) ?? [];
-        $achievementData = KPIAchievementService::getByGoal($item->id) ?? [];
-        $isEmptyAchievement = empty($achievementData);
+        $status = [
+            $item->deleted_at ? __('Resigned') : __('Active'),
+            AchievementReportService::statusLabel($item->status),
+        ];
+        $formData = json_decode($item->goalModel->form_data ?? '', true) ?? [];
 
-        $reviewPeriodMap = collect($this->options['Review Period'] ?? [])->flatten(1)->pluck('label', 'value')->toArray();
-        $calculationMethodMap = collect($this->options['Calculation Method'] ?? [])->flatten(1)->pluck('label', 'value')->toArray();
+        if (! $formData) {
+            return [[1, $item->employee_id, $item->fullname, ...array_fill(0, 22, ''), ...$status, '', '', '']];
+        }
+
+        $rows = [];
+        $filled = ! empty($item->achievements);
 
         foreach ($formData as $kpiIndex => $kpi) {
-            $kpiId = $kpi['kpi_id'] ?? null;
-            $ach = $kpiId && isset($achievementData[$kpiId]['ach']) ? $achievementData[$kpiId]['ach'] : array_fill(1, 12, null);
+            $ach = $item->achievements[$kpi['kpi_id'] ?? '']['ach'] ?? array_fill(1, 12, null);
             // Bulan review period kosong yang sudah jatuh tempo dihitung 0
-            $values = KPIService::monthlyValues($kpi, $ach, $item->period);
-
-            $actual = app(KPIService::class)->aggregate($kpi['calculation_method'] ?? 'last', $values, $kpi['review_period'] ?? null);
-            $achievement = $isEmptyAchievement ? 0 : app(KPIService::class)->achievement($actual, (float)($kpi['target'] ?? 0), $kpi['type'] ?? 'Higher Better');
-
-            $reviewLabel = $reviewPeriodMap[$kpi['review_period'] ?? ''] ?? '-';
-            $calcLabel   = $calculationMethodMap[KPIService::normalizeCalcMethod($kpi['calculation_method'] ?? null) ?? ''] ?? '-';
+            $values = KPIService::monthlyValues($kpi, $ach, $item->goalModel->period);
+            $actual = KPIService::aggregate($kpi['calculation_method'] ?? 'last', $values, $kpi['review_period'] ?? null);
+            $achievement = KPIService::achievement($actual, (float) ($kpi['target'] ?? 0), $kpi['type'] ?? 'Higher Better');
+            $pa = $item->pa['kpis'][$kpiIndex] ?? null;
 
             $rows[] = [
                 $kpiIndex + 1,
-                $item->employee->employee_id ?? '',
-                $item->employee->fullname    ?? '',
+                $item->employee_id,
+                $item->fullname,
                 $kpi['kpi']         ?? '',
                 $kpi['description'] ?? '',
                 $kpi['target']      ?? 0,
                 $kpi['uom']         ?? '',
                 $kpi['weightage']   ?? 0,
                 $kpi['type']        ?? '',
-                $reviewLabel, // Label ini akan kita baca lagi di AfterSheet
-                $calcLabel,
-                $ach[1] ?? '', $ach[2] ?? '', $ach[3] ?? '', $ach[4] ?? '', $ach[5] ?? '', $ach[6] ?? '',
-                $ach[7] ?? '', $ach[8] ?? '', $ach[9] ?? '', $ach[10] ?? '', $ach[11] ?? '', $ach[12] ?? '',
-                round($actual, 2),
-                round($achievement, 2),
+                GoalOptions::reviewPeriodLabels()[$kpi['review_period'] ?? ''] ?? '-', // Label ini dibaca lagi di AfterSheet
+                GoalOptions::calculationMethodLabels()[KPIService::normalizeCalcMethod($kpi['calculation_method'] ?? null) ?? ''] ?? '-',
+                ...array_map(fn ($month) => $ach[$month] ?? '', range(1, 12)),
+                // Belum mengisi: kosong, bukan 0
+                $filled ? round($actual, 2) : '',
+                $filled ? round($achievement, 2) : '',
+                ...$status,
+                $pa['actual'] ?? '',
+                $pa['achievement'] ?? '',
+                $item->pa['source'] ?? '',
             ];
         }
 
@@ -107,8 +107,8 @@ class AchievementReportExport implements FromQuery, WithMapping, WithHeadings, W
     public function headings(): array
     {
         return [
-            ['No', 'Employee ID', 'Employee Name', 'KPI', 'KPI Descriptions', 'Annual Target', 'UoM', 'Weight (%)', 'Type', 'Review Period', 'Calculation Method', 'Achievement', '', '', '', '', '', '', '', '', '', '', '', 'Total Achievement', 'Achievement (%)'],
-            ['', '', '', '', '', '', '', '', '', '', '', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec', '', '']
+            ['No', 'Employee ID', 'Employee Name', 'KPI', 'KPI Descriptions', 'Annual Target', 'UoM', 'Weight (%)', 'Type', 'Review Period', 'Calculation Method', 'Achievement', '', '', '', '', '', '', '', '', '', '', '', 'Total Achievement', 'Achievement (%)', 'Employee Status', 'Achievement Status', 'Total Achievement (PA)', 'Achievement (%) (PA)', 'PA Source'],
+            ['', '', '', '', '', '', '', '', '', '', '', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec', '', '', '', '', '', '', '']
         ];
     }
 
@@ -129,6 +129,10 @@ class AchievementReportExport implements FromQuery, WithMapping, WithHeadings, W
                     ->getNumberFormat()
                     ->setFormatCode(NumberFormat::FORMAT_NUMBER_00);
 
+                $sheet->getStyle("AB3:AC{$lastRow}")
+                    ->getNumberFormat()
+                    ->setFormatCode(NumberFormat::FORMAT_NUMBER_00);
+
                 $sheet->getStyle("F3:F{$lastRow}")
                     ->getNumberFormat()
                     ->setFormatCode(NumberFormat::FORMAT_NUMBER_00);
@@ -137,35 +141,30 @@ class AchievementReportExport implements FromQuery, WithMapping, WithHeadings, W
                 foreach (range('A', 'K') as $col) { $sheet->mergeCells($col.'1:'.$col.'2'); }
                 $sheet->mergeCells('L1:W1');
                 $sheet->mergeCells('X1:X2');
-                $sheet->mergeCells('Y1:Y2');
+                foreach (['Y', 'Z', 'AA', 'AB', 'AC', 'AD'] as $col) { $sheet->mergeCells($col.'1:'.$col.'2'); }
 
-                $sheet->getStyle('A1:Y2')->applyFromArray([
+                $sheet->getStyle('A1:AD2')->applyFromArray([
                     'font' => ['bold' => true],
                     'alignment' => ['horizontal' => 'center', 'vertical' => 'center'],
                 ]);
 
                 // âœ… LOGIKA BARU: Loop langsung ke baris Excel, tidak butuh Cache!
+                // Putih sekaligus untuk semua, lalu abu-abu hanya untuk bulan yang
+                // tidak dipakai (per sel terlalu lambat untuk belasan ribu baris).
+                $sheet->getStyle("L3:W{$lastRow}")->getFill()->applyFromArray([
+                    'fillType'   => 'solid',
+                    'startColor' => ['rgb' => 'FFFFFF'],
+                ]);
+
                 for ($row = 3; $row <= $lastRow; $row++) {
                     // Ambil tulisan label (contoh: "Monthly", "Quarterly") dari kolom J
                     $reviewLabel = strtolower(trim($sheet->getCell("J{$row}")->getValue() ?? ''));
-                    $activeMonths = $this->getActiveMonthsFromLabel($reviewLabel);
 
-                    for ($col = 12; $col <= 23; $col++) {
-                        $colString = Coordinate::stringFromColumnIndex($col);
-                        $cell = $colString . $row;
-                        $monthIndex = $col - 11;
-
-                        if (!in_array($monthIndex, $activeMonths)) {
-                            $sheet->getStyle($cell)->getFill()->applyFromArray([
-                                'fillType'   => 'solid',
-                                'startColor' => ['rgb' => 'D9D9D9'],
-                            ]);
-                        } else {
-                            $sheet->getStyle($cell)->getFill()->applyFromArray([
-                                'fillType'   => 'solid',
-                                'startColor' => ['rgb' => 'FFFFFF'],
-                            ]);
-                        }
+                    foreach (array_diff(range(1, 12), $this->getActiveMonthsFromLabel($reviewLabel)) as $month) {
+                        $sheet->getStyle(Coordinate::stringFromColumnIndex($month + 11).$row)->getFill()->applyFromArray([
+                            'fillType'   => 'solid',
+                            'startColor' => ['rgb' => 'D9D9D9'],
+                        ]);
                     }
                 }
 
@@ -187,6 +186,6 @@ class AchievementReportExport implements FromQuery, WithMapping, WithHeadings, W
 
     public function chunkSize(): int
     {
-        return 100;
+        return 1000;
     }
 }
