@@ -7,6 +7,8 @@
 
     Variabel yang diharapkan:
       $row  Goal yang sudah dilengkapi decorateAchievementGoal()
+      $paSource  (opsional) 'Manager' / 'Employee' kalau angkanya dari form PA
+      $paDiffers (opsional) angka PA berbeda dari menu Achievement
 --}}
 @php
     $formDataArr = $row->formData ?? [];
@@ -20,13 +22,20 @@
 <div class="modal-header bg-light border-bottom">
     <h5 class="modal-title fw-bold">
         <i class="ri-file-list-3-line me-1 text-primary"></i>
-        Goal Details - {{ $row->employee->fullname }}
+        {{ isset($paSource) ? __('Achievement from PA') : 'Goal Details' }} - {{ $row->employee->fullname }}
+        @isset($paSource)
+            <span class="badge bg-info ms-1">{{ __('Filled by '.$paSource) }}</span>
+        @endisset
     </h5>
     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
 </div>
 
 <!-- BODY -->
 <div class="modal-body p-0 bg-white">
+
+    @if ($paDiffers ?? false)
+        <div class="alert alert-warning rounded-0 mb-0">{{ __('Achievement from PA (differs from Achievement menu)') }}</div>
+    @endif
 
     @php
         $formDataArr = $row->formData ?? [];

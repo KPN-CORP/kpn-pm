@@ -451,6 +451,8 @@ Route::middleware('auth', 'locale', 'notification')->group(function () {
         // Route::get('/admin/get-report-content/{reportType}', [AdminReportController::class, 'getReportContent']);
         Route::post('/admin/get-report-content', [AdminReportController::class, 'getReportContent']);
         Route::get('/admin/reports/achievement-detail/{id}', [AdminReportController::class, 'achievementDetail'])->name('admin.reports.achievement-detail');
+        Route::get('/admin/reports/achievement-pa-detail/{id}', [AdminReportController::class, 'achievementPaDetail'])->name('admin.reports.achievement-pa-detail');
+        Route::post('/admin/reports/achievement-data', [AdminReportController::class, 'achievementData'])->name('admin.reports.achievement-data');
         Route::get('/admin/reports/goal-detail/{id}', [AdminReportController::class, 'goalDetail'])->name('admin.reports.goal-detail');
         Route::get('/admin/changes-group-company', [AdminReportController::class, 'changesGroupCompany']);
         Route::get('/admin/changes-company', [AdminReportController::class, 'changesCompany']);

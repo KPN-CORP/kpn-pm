@@ -128,6 +128,14 @@ class ExportExcelController extends Controller
         // Nama file dengan timestamp agar tidak bentrok
         $fileName = 'exports/achievement_' . now()->format('Ymd_His') . '.xlsx';
 
+        // Report memuat semua karyawan (belasan ribu baris). Satu objek per sel:
+        // tanpa cycle GC penulisannya jauh lebih cepat (sama dengan
+        // ExportAppraisalDetails).
+        ini_set('memory_limit', '1G');
+        set_time_limit(300);
+        $gcWasEnabled = gc_enabled();
+        gc_disable();
+
         try {
             // 1. Eksekusi penyimpanan file ke disk 'public'
             // Pastikan AchievementReportExport sudah TIDAK menggunakan ShouldQueue
@@ -164,6 +172,10 @@ class ExportExcelController extends Controller
                 'status' => 'error',
                 'message' => 'Gagal membuat file: ' . $e->getMessage()
             ], 500);
+        } finally {
+            if ($gcWasEnabled) {
+                gc_enable();
+            }
         }
     }
 

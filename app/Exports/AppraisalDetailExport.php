@@ -9,6 +9,8 @@ use App\Models\ApprovalRequest;
 use App\Models\ApprovalSnapshots;
 use App\Models\MasterWeightage;
 use App\Services\AppService;
+use App\Services\KPIService;
+use App\Support\GoalOptions;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
@@ -342,6 +344,11 @@ class AppraisalDetailExport implements FromGenerator, WithHeadings, WithMapping,
         $maxKpi = 10;
         $index = min($index, $maxKpi - 1); // Ensure index stays within 0-9
 
+        // Goal menyimpan value (12, "sum"); report menampilkan label (Annual, Sum/Total).
+        // Goal lama (2024/2025) belum punya kedua field ini, sel-nya dibiarkan kosong.
+        $reviewPeriod = $itemGroup['review_period'] ?? null;
+        $calcMethod = KPIService::normalizeCalcMethod($itemGroup['calculation_method'] ?? null);
+
         // Normalize / safeguard keys to avoid "Undefined array key" errors
         $itemGroupSafe = [
             'kpi' => $itemGroup['kpi'] ?? null,
@@ -350,6 +357,8 @@ class AppraisalDetailExport implements FromGenerator, WithHeadings, WithMapping,
             'uom' => $itemGroup['uom'] ?? null,
             'weightage' => $itemGroup['weightage'] ?? null,
             'type' => $itemGroup['type'] ?? null,
+            'review_period' => GoalOptions::reviewPeriodLabels()[$reviewPeriod ?? ''] ?? $reviewPeriod,
+            'calculation_method' => GoalOptions::calculationMethodLabels()[$calcMethod ?? ''] ?? $calcMethod,
             'custom_uom' => $itemGroup['custom_uom'] ?? null,
             'percentage' => $itemGroup['percentage'] ?? null,
             'conversion' => $itemGroup['conversion'] ?? null,

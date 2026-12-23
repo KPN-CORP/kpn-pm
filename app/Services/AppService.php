@@ -129,7 +129,10 @@ class AppService
 
     public function formGroupAppraisal($employee_id, $form_name)
     {
-        $employee = EmployeeAppraisal::select('employee_id', 'group_company', 'job_level', 'company_name', 'work_area_code')->where('employee_id', $employee_id)->first();
+        // withTrashed: karyawan yang resign tetap tampil di periode tempat datanya ada
+        // (lihat EmployeeAppraisal::scopeInPeriod), jadi form group-nya tetap harus ketemu.
+        // Tanpa ini satu karyawan resign menggagalkan seluruh export Appraisal Details.
+        $employee = EmployeeAppraisal::withTrashed()->select('employee_id', 'group_company', 'job_level', 'company_name', 'work_area_code')->where('employee_id', $employee_id)->first();
 
         // Dipanggil per karyawan di layar rating/kalibrasi dan export; daftar
         // form group-nya sama untuk semua karyawan, jadi cukup diambil sekali
