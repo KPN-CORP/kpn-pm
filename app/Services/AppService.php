@@ -1303,10 +1303,7 @@ class AppService
         // adanya ke whereHas / whereDoesntHave, jadi hasilnya sama tapi yang
         // kembali dari database cuma angka.
         $hasCreatePaAccess = function ($query) use ($period) {
-            $query->inPeriod($period)->where(function ($q) {
-                $q->whereRaw('json_valid(access_menu)')
-                    ->whereJsonContains('access_menu', ['createpa' => 1]);
-            });
+            \App\Support\PaScheduleAccess::constrainToOpen($query->inPeriod($period));
         };
 
         // Count for teams notifications

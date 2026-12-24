@@ -30,6 +30,7 @@ use stdClass;
 use App\Services\AppService;
 use App\Services\KPIService;
 use App\Support\AppraisalUploadLimit;
+use App\Support\PaScheduleAccess;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -70,6 +71,7 @@ class MyAppraisalController extends Controller
         $period = $this->appService->appraisalPeriod();
         $filterYear = $request->input('filterYear');
         $accessMenu = [];
+        $paOpen = PaScheduleAccess::isOpen($user);
 
         // Layer appraisal ikut periode yang dilihat.
         \App\Support\AppraisalLayerPeriod::view($filterYear ?: $period);
@@ -307,7 +309,7 @@ class MyAppraisalController extends Controller
             // View Cement only //
             $viewAchievement = isset($employeeData) && $employeeData->group_company == 'Cement';
             
-            return view('pages.appraisals.my-appraisal', compact('data', 'link', 'parentLink', 'uomOption', 'typeOption', 'accessMenu', 'selectYear', 'adjustByManager', 'achievements', 'viewAchievement'));
+            return view('pages.appraisals.my-appraisal', compact('data', 'link', 'parentLink', 'uomOption', 'typeOption', 'accessMenu', 'paOpen', 'selectYear', 'adjustByManager', 'achievements', 'viewAchievement'));
 
         } catch (Exception $e) {
             Log::error('Error in index method: ' . $e->getMessage());
@@ -325,6 +327,7 @@ class MyAppraisalController extends Controller
                 'adjustByManager' => null,
                 'appraisalData' => [],
                 'accessMenu' => $accessMenu,
+                'paOpen' => $paOpen,
                 'achievements' => [],
             ]);
         }
@@ -342,12 +345,7 @@ class MyAppraisalController extends Controller
 
         $appraisal = Appraisal::where('employee_id', $request->id)->where('period', $period)->first();
 
-        $accessMenu = [];
-
         $employee = EmployeeAppraisal::where('employee_id', $request->id)->first();
-        if ($employee) {
-            $accessMenu = json_decode($employee->access_menu, true);
-        }
 
         // check goals
         if ($goalChecked) {
@@ -359,7 +357,7 @@ class MyAppraisalController extends Controller
             return redirect()->route('appraisals');
         }
 
-        if (!$accessMenu['createpa'] && !$accessMenu['accesspa']) {
+        if (!PaScheduleAccess::isOpen($request->id)) {
             Session::flash('error', "You are not eligible to create Appraisal $period.");
             return redirect()->route('appraisals');
         }
@@ -425,6 +423,10 @@ class MyAppraisalController extends Controller
 
             // Validasi data
             // Log::info('Validated data', $request->all());
+            if (!PaScheduleAccess::isOpen($request->input('employee_id'))) {
+                return $this->scheduleClosedResponse($request);
+            }
+
             $validatedData = $request->validate([
                 'form_group_id' => 'required|string',
                 'employee_id'   => 'required|string|size:11',
@@ -613,6 +615,8 @@ class MyAppraisalController extends Controller
 
         if(!$appraisal){
             return redirect()->route('appraisals');
+        }elseif ($this->editClosed($appraisal)) {
+            return $this->scheduleClosedResponse($request);
         }else{
             $goal = Goal::where('employee_id', $appraisal->employee_id)->where('period', $period)->first();
 
@@ -791,6 +795,10 @@ class MyAppraisalController extends Controller
 
         $appraisal = Appraisal::findOrFail($validated['id']);
 
+        if ($this->editClosed($appraisal)) {
+            return $this->scheduleClosedResponse($request);
+        }
+
         // File lama yang user putuskan untuk dipertahankan
         $kept = $validated['keep_files'] ?? [];      // bentuk "storage/files/appraisals/xxx.ext"
         $kept = array_values(array_filter($kept, fn($p) => is_string($p) && $p !== ''));
@@ -908,6 +916,26 @@ class MyAppraisalController extends Controller
         return redirect('appraisals')->with('success', $message);
     }
     
+    /** Penilaian periode lama, atau schedule PA karyawannya tidak sedang dibuka (kecuali admin on behalf). */
+    private function editClosed(Appraisal $appraisal): bool
+    {
+        if (PaScheduleAccess::adminMayBypass($appraisal->employee_id)) {
+            return false;
+        }
+
+        return $appraisal->period != $this->appService->appraisalPeriod()
+            || ! PaScheduleAccess::isOpen($appraisal->employee_id);
+    }
+
+    private function scheduleClosedResponse(Request $request)
+    {
+        $message = PaScheduleAccess::closedMessage();
+
+        return $request->expectsJson()
+            ? response()->json(['status' => 'error', 'message' => $message], 422)
+            : redirect()->route('appraisals')->with('error', $message);
+    }
+
     public function destroyFile(Request $request)
     {
         $request->validate([
@@ -916,6 +944,10 @@ class MyAppraisalController extends Controller
         ]);
 
         $appraisal = Appraisal::findOrFail($request->appraisal_id);
+
+        if ($this->editClosed($appraisal)) {
+            return response()->json(['success' => false, 'status' => 'error', 'message' => PaScheduleAccess::closedMessage()], 422);
+        }
 
         // Normalisasi file list
         $current = json_decode($appraisal->file ?? '[]', true) ?: [];

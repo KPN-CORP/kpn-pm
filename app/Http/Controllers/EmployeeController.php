@@ -11,6 +11,7 @@ use App\Models\ApprovalLayer;
 use App\Models\Location;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\DB;
+use App\Support\PaScheduleAccess;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Console\Command;
@@ -128,13 +129,13 @@ class EmployeeController extends Controller
                 if($schedule->event_type<>'masterschedulepa'){
                     if ($schedule->start_date == $today) {
                         // Update employees' access_menu to {"goals":1}
-                        $this->updateEmployees($schedule, '1');
+                        $this->updateEmployees($schedule, 1);
                     }
                     
                     //if ($schedule->end_date == $today) {
                     if (Carbon::parse($schedule->end_date)->addDay()->format('Y-m-d') == $today) {
                         // Update employees' access_menu to {"goals":0}
-                        $this->updateEmployees($schedule, '0');
+                        $this->updateEmployees($schedule, 0);
                     }
                 }
             }
@@ -148,8 +149,8 @@ class EmployeeController extends Controller
         $querypa = EmployeeAppraisal::query();
 
         if ($schedule->employee_type) {
-            $query->where('employee_type', $schedule->employee_type);
-            $querypa->where('employee_type', $schedule->employee_type);
+            $query->whereIn('employee_type', explode(',', $schedule->employee_type));
+            $querypa->whereIn('employee_type', explode(',', $schedule->employee_type));
         }
 
         if ($schedule->bisnis_unit) {
@@ -170,6 +171,11 @@ class EmployeeController extends Controller
         if ($schedule->last_join_date) {
             $query->where('date_of_joining', '<=', $schedule->last_join_date);
             $querypa->where('date_of_joining', '<=', $schedule->last_join_date);
+        }
+
+        if ($schedule->start_join_date) {
+            $query->where('date_of_joining', '>=', $schedule->start_join_date);
+            $querypa->where('date_of_joining', '>=', $schedule->start_join_date);
         }
 
         // Command ini jalan tiap menit. Dulu setiap baris di-UPDATE ulang
@@ -200,12 +206,19 @@ class EmployeeController extends Controller
                 $updated++;
             }
         }else if($schedule->event_type=='schedulepa'){
+            // Schedule berakhir: jangan tutup karyawan yang masih dicakup Schedule PA lain.
+            $stillCovered = $accessMenu ? collect() : PaScheduleAccess::coveredEmployeeIds();
+
             foreach ($querypa->select('id', 'employee_id', 'access_menu')->cursor() as $employee) {
+                if ($stillCovered->has($employee->employee_id)) {
+                    continue;
+                }
 
                 $accessMenuJson = json_decode($employee->access_menu, true) ?? [];
 
                 if (($accessMenuJson['accesspa'] ?? null) == 1
-                    && ($accessMenuJson['createpa'] ?? null) == $accessMenu
+                    // Strict: "1" (string) tidak cocok dengan whereJsonContains(createpa => 1)
+                    && ($accessMenuJson['createpa'] ?? null) === $accessMenu
                     && ($accessMenuJson['review360'] ?? null) == $schedule->review_360) {
                     continue;
                 }
