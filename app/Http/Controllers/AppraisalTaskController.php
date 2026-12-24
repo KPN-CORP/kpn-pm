@@ -21,6 +21,7 @@ use App\Services\AppService;
 use App\Services\KPIService;
 use App\Support\AppraisalLayerPeriod;
 use App\Support\AppraisalUploadLimit;
+use App\Support\PaScheduleAccess;
 use App\Support\Propose360Assignment;
 use Carbon\Carbon;
 use Exception;
@@ -88,8 +89,7 @@ class AppraisalTaskController extends Controller
                 ->whereHas('employee', function ($query) use ($isCurrentPeriod, $period) {
                     $query->inPeriod($period);
                     if ($isCurrentPeriod) {
-                        $query->whereRaw('json_valid(access_menu)')
-                            ->whereJsonContains('access_menu', ['createpa' => 1]);
+                        PaScheduleAccess::constrainToOpen($query);
                     }
                 })
                 ->when(!$isCurrentPeriod, function ($query) use ($period) {
@@ -120,10 +120,7 @@ class AppraisalTaskController extends Controller
             ->where('approver_id', $user)
             ->whereNotIn('layer_type', ['manager', 'calibrator'])
             ->whereHas('employee', function ($query) use ($period) {
-                $query->inPeriod($period)->where(function($q) {
-                    $q->whereRaw('json_valid(access_menu)')
-                      ->whereJsonContains('access_menu', ['createpa' => 1]);
-                });
+                PaScheduleAccess::constrainToOpen($query->inPeriod($period));
             })
             ->get()
             ->filter(fn($item) => $item->appraisal !== null && $item->contributors->isEmpty());
@@ -178,12 +175,8 @@ public function getTeamData(Request $request)
         AppraisalLayerPeriod::view($period); // layer ikut periode yang dilihat
 
         $datas = ApprovalLayerAppraisal::with([
-            'employee' => function ($query) use ($isCurrentPeriod, $period) {
+            'employee' => function ($query) use ($period) {
                 $query->inPeriod($period);
-                if ($isCurrentPeriod) {
-                    $query->whereRaw('json_valid(access_menu)')
-                        ->whereJsonContains('access_menu', ['createpa' => 1]);
-                }
             },
             'approver',
             'contributors' => function ($query) use ($user, $period) {
@@ -201,12 +194,11 @@ public function getTeamData(Request $request)
             'appraisal'
         ])
         // Semua periode: karyawan harus ikut periode itu (resign tetap, terminate
-        // dari PA keluar). Akses createpa hanya dicek untuk periode berjalan.
+        // dari PA keluar). Schedule PA hanya dicek untuk periode berjalan.
         ->whereHas('employee', function ($query) use ($period, $isCurrentPeriod) {
             $query->inPeriod($period);
             if ($isCurrentPeriod) {
-                $query->whereRaw('json_valid(access_menu)')
-                    ->whereJsonContains('access_menu', ['createpa' => 1]);
+                PaScheduleAccess::constrainToOpen($query);
             }
         })
         ->when(!$isCurrentPeriod, function ($query) use ($period, $user) {
@@ -407,8 +399,11 @@ public function getTeamData(Request $request)
             ? '-'
             : (strcasecmp((string) $contributor->status, 'Approved') === 0 ? 'Submitted' : $contributor->status);
 
+        // 360 yang schedule-nya sudah ditutup tetap tampil, tapi tidak bisa diisi/direvisi.
+        $openIds = PaScheduleAccess::openIds($datas->pluck('employee_id'));
+
         // Format data untuk DataTables
-        $data = $datas->map(function ($team, $index) use ($isCurrentPeriod, $status360) {
+        $data = $datas->map(function ($team, $index) use ($isCurrentPeriod, $status360, $openIds) {
             $employee = $team->employee;
             $goal = $team->goal->first();
             $contributor = $team->contributors->first();
@@ -444,7 +439,7 @@ public function getTeamData(Request $request)
                 'approval_date' => $contributor
                     ? $this->appService->formatDate($contributor->created_at)
                     : '-',
-                'action' => view('components.action-buttons', ['team' => $team, 'isCurrentPeriod' => $isCurrentPeriod])->render(),
+                'action' => view('components.action-buttons', ['team' => $team, 'isCurrentPeriod' => $isCurrentPeriod, 'isOpen' => in_array((string) $team->employee_id, $openIds, true)])->render(),
             ];
         })->filter()->values();
 
@@ -457,9 +452,7 @@ public function getTeamData(Request $request)
         $period = $this->appService->appraisalPeriod();
         $id = decrypt($request->id);
 
-        $createPA = $this->accessMenu($id)['createpa'];
-
-        if (!$createPA) {
+        if (!PaScheduleAccess::isOpen($id)) {
             Session::flash('error', "Employee not eligible to create Appraisal $period.");
             return redirect()->route('appraisals-task');
         }
@@ -532,6 +525,10 @@ public function getTeamData(Request $request)
         $user = $this->user;
         $period = $this->appService->appraisalPeriod();
 
+        if (!PaScheduleAccess::isOpen($request->id)) {
+            return redirect()->route('appraisals-task')->with('error', PaScheduleAccess::closedMessage());
+        }
+
         $step = $request->input('step', 1);
 
         $approval = ApprovalLayerAppraisal::select('approver_id')->where('employee_id', $request->id)->where('layer', 1)->first();
@@ -577,6 +574,10 @@ public function getTeamData(Request $request)
         $id = decrypt($request->id);
 
         $type = $request->type;
+
+        if ($this->reviewClosed($id, $type)) {
+            return redirect()->route('appraisals-task')->with('error', PaScheduleAccess::closedMessage());
+        }
 
         $step = $request->input('step', 1);
 
@@ -1162,6 +1163,10 @@ public function getTeamData(Request $request)
 
         AppraisalUploadLimit::forUploader()->validate($request);
 
+        if (!PaScheduleAccess::isOpen($validatedData['employee_id'])) {
+            return $this->storeResponse($request, url('appraisals-task'), '', new DomainException(PaScheduleAccess::closedMessage()));
+        }
+
         // Cegah appraisal ganda: initiate hanya kalau karyawan belum punya appraisal di periode ini
         if (Appraisal::where('employee_id', $validatedData['employee_id'])->where('period', $period)->exists()) {
             return $this->storeResponse($request, url('appraisals-task'), '', new DomainException("Appraisal $period for this employee already exists."));
@@ -1349,6 +1354,10 @@ public function getTeamData(Request $request)
                 'attachment.*'  => AppraisalUploadLimit::forUploader()->fileRule(),
                 ...KPIService::MONTHLY_FILE_RULES,
             ], [...KPIService::MONTHLY_FILE_MESSAGES, ...AppraisalUploadLimit::FILE_MESSAGES], AppraisalUploadLimit::fileAttributes($request));
+
+            if ($this->reviewClosed($validatedData['employee_id'], $type)) {
+                return $this->storeResponse($request, $redirectUrl, '', new DomainException(PaScheduleAccess::closedMessage()));
+            }
 
             DB::beginTransaction(); // Start the database transaction
 
@@ -1694,16 +1703,14 @@ public function getTeamData(Request $request)
         return json_decode($formData ?? '[]', true)['formData'] ?? [];
     }
 
-    private function accessMenu($id)
+    /** Schedule PA karyawan tidak sedang dibuka; hanya admin yang boleh lanjut lewat jalur on behalf. */
+    private function reviewClosed(string $employeeId, ?string $type): bool
     {
-        $accessMenu = [];
-
-        $employee = EmployeeAppraisal::where('employee_id', $id)->first();
-        if ($employee) {
-            $accessMenu = json_decode($employee->access_menu, true);
+        if ($type === 'onbehalf' && PaScheduleAccess::adminMayBypass($employeeId)) {
+            return false;
         }
 
-        return $accessMenu;
+        return ! PaScheduleAccess::isOpen($employeeId);
     }
 
 }

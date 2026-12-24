@@ -10,6 +10,7 @@ use App\Models\Employee;
 use App\Models\EmployeeAppraisal;
 use App\Models\Permission;
 use App\Models\RoleHasPermission;
+use App\Support\PaScheduleAccess;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Log;
@@ -176,9 +177,14 @@ class ScheduleController extends Controller
         ) {
             Schedule::where("event_type", $req->event_type)->delete();
         } else {
-            Schedule::where("event_type", $req->event_type)
+            $replaced = Schedule::where("event_type", $req->event_type)
                 ->where("created_by", $userId)
-                ->delete();
+                ->get();
+            $replaced->each->delete();
+
+            if ($req->event_type == "schedulepa") {
+                $replaced->each(fn ($old) => $this->closeAccess($old));
+            }
         }
 
         $model = new schedule();
@@ -389,35 +395,17 @@ class ScheduleController extends Controller
                 $employee->access_menu = $updatedAccessMenu;
                 $employee->save();
             }
+            $coveredIds = PaScheduleAccess::coveredEmployeeIds();
+
             foreach ($employeesPAToUpdate as $employee) {
-                $createpa = 1;
-
-                if (
-                    !empty($model->start_join_date) &&
-                    !empty($model->last_join_date)
-                ) {
-                    $createpa =
-                        $employee->date_of_joining >= $model->start_join_date &&
-                        $employee->date_of_joining <= $model->last_join_date
-                            ? 1
-                            : 0;
-                } elseif (!empty($model->start_join_date)) {
-                    $createpa =
-                        $employee->date_of_joining >= $model->start_join_date
-                            ? 1
-                            : 0;
-                } elseif (!empty($model->last_join_date)) {
-                    $createpa =
-                        $employee->date_of_joining <= $model->last_join_date
-                            ? 1
-                            : 0;
-                }
-
                 $accessMenuJson = json_decode($employee->access_menu, true);
 
                 if ($req->event_type == "schedulepa") {
-                    $accessMenuJson["accesspa"] = $accesspa;
-                    $accessMenuJson["createpa"] = $createpa;
+                    // createpa hanya 1 selama ada Schedule PA yang berjalan untuk karyawan ini;
+                    // schedule yang belum mulai dibuka oleh update:employee-access-menu.
+                    $isCovered = $coveredIds->has($employee->employee_id);
+                    $accessMenuJson["accesspa"] = $isCovered ? 1 : $accesspa;
+                    $accessMenuJson["createpa"] = $isCovered ? 1 : 0;
                     $accessMenuJson["review360"] = $review360;
                 }
 
@@ -675,33 +663,17 @@ class ScheduleController extends Controller
                 $employee->access_menu = $updatedAccessMenu;
                 $employee->save();
             }
-            foreach ($employeesPAToUpdate as $employee) {
-                if (
-                    !empty($model->start_join_date) &&
-                    !empty($model->last_join_date)
-                ) {
-                    $createpa =
-                        $employee->date_of_joining >= $model->start_join_date &&
-                        $employee->date_of_joining <= $model->last_join_date
-                            ? 1
-                            : 0;
-                } elseif (!empty($model->start_join_date)) {
-                    $createpa =
-                        $employee->date_of_joining >= $model->start_join_date
-                            ? 1
-                            : 0;
-                } elseif (!empty($model->last_join_date)) {
-                    $createpa =
-                        $employee->date_of_joining <= $model->last_join_date
-                            ? 1
-                            : 0;
-                }
+            $coveredIds = PaScheduleAccess::coveredEmployeeIds();
 
+            foreach ($employeesPAToUpdate as $employee) {
                 $accessMenuJson = json_decode($employee->access_menu, true);
 
                 if ($req->event_type == "Schedule PA") {
-                    $accessMenuJson["accesspa"] = $accesspa;
-                    $accessMenuJson["createpa"] = $createpa;
+                    // createpa hanya 1 selama ada Schedule PA yang berjalan untuk karyawan ini;
+                    // schedule yang belum mulai dibuka oleh update:employee-access-menu.
+                    $isCovered = $coveredIds->has($employee->employee_id);
+                    $accessMenuJson["accesspa"] = $isCovered ? 1 : $accesspa;
+                    $accessMenuJson["createpa"] = $isCovered ? 1 : 0;
                     $accessMenuJson["review360"] = $review360;
                 }
 
@@ -770,8 +742,8 @@ class ScheduleController extends Controller
 
     public function softDelete($id)
     {
-        $today = date("Y-m-d");
         $schedule = Schedule::findOrFail($id);
+        $closeAccess = false;
 
         if ($schedule->event_type == "masterschedulepa") {
             // Handle master schedule deletion
@@ -806,141 +778,72 @@ class ScheduleController extends Controller
 
             app()->make(PermissionRegistrar::class)->forgetCachedPermissions();
         } else {
-            if (
-                $schedule->start_date <= $today &&
-                $schedule->end_date >= $today
-            ) {
-                $query = Employee::query();
-                $querypa = EmployeeAppraisal::query();
-
-                if ($schedule->location_filter) {
-                    $query->whereIn(
-                        "work_area_code",
-                        explode(",", $schedule->location_filter),
-                    );
-                    $querypa->whereIn(
-                        "work_area_code",
-                        explode(",", $schedule->location_filter),
-                    );
-                }
-
-                if ($schedule->company_filter) {
-                    $query->whereIn(
-                        "contribution_level_code",
-                        explode(",", $schedule->company_filter),
-                    );
-                    $querypa->whereIn(
-                        "contribution_level_code",
-                        explode(",", $schedule->company_filter),
-                    );
-                }
-
-                if ($schedule->bisnis_unit) {
-                    $query->whereIn(
-                        "group_company",
-                        explode(",", $schedule->bisnis_unit),
-                    );
-                    $querypa->whereIn(
-                        "group_company",
-                        explode(",", $schedule->bisnis_unit),
-                    );
-                }
-
-                if ($schedule->employee_type) {
-                    $query->whereIn(
-                        "employee_type",
-                        explode(",", $schedule->employee_type),
-                    );
-                    $querypa->whereIn(
-                        "employee_type",
-                        explode(",", $schedule->employee_type),
-                    );
-                }
-
-                $query = $query; // pastikan ini query builder awal
-                if (
-                    !empty($schedule->start_join_date) &&
-                    !empty($schedule->last_join_date)
-                ) {
-                    $query->whereBetween("date_of_joining", [
-                        $schedule->start_join_date,
-                        $schedule->last_join_date,
-                    ]);
-                } elseif (!empty($schedule->start_join_date)) {
-                    $query->where(
-                        "date_of_joining",
-                        ">=",
-                        $schedule->start_join_date,
-                    );
-                } elseif (!empty($schedule->last_join_date)) {
-                    $query->where(
-                        "date_of_joining",
-                        "<=",
-                        $schedule->last_join_date,
-                    );
-                }
-
-                $employeesToUpdate = $query->get();
-
-                // Untuk employeesPA
-                $querypa = $querypa; // query builder awal
-                if (
-                    !empty($schedule->start_join_date) &&
-                    !empty($schedule->last_join_date)
-                ) {
-                    $querypa->whereBetween("date_of_joining", [
-                        $schedule->start_join_date,
-                        $schedule->last_join_date,
-                    ]);
-                } elseif (!empty($schedule->start_join_date)) {
-                    $querypa->where(
-                        "date_of_joining",
-                        ">=",
-                        $schedule->start_join_date,
-                    );
-                } elseif (!empty($schedule->last_join_date)) {
-                    $querypa->where(
-                        "date_of_joining",
-                        "<=",
-                        $schedule->last_join_date,
-                    );
-                }
-
-                $employeesPAToUpdate = $querypa->get();
-
-                foreach ($employeesToUpdate as $employee) {
-                    $accessMenuJson = json_decode($employee->access_menu, true);
-
-                    $accessMenuJson["goals"] = 0;
-                    $accessMenuJson["doj"] = 0;
-
-                    $updatedAccessMenu = json_encode($accessMenuJson);
-
-                    $employee->access_menu = $updatedAccessMenu;
-                    $employee->save();
-                }
-                foreach ($employeesPAToUpdate as $employee) {
-                    $accessMenuJson = json_decode($employee->access_menu, true);
-
-                    $accessMenuJson["accesspa"] = 0;
-                    $accessMenuJson["createpa"] = 0;
-                    $accessMenuJson["review360"] = 0;
-
-                    $updatedAccessMenu = json_encode($accessMenuJson);
-
-                    $employee->access_menu = $updatedAccessMenu;
-                    $employee->save();
-                }
-            }
+            $closeAccess = true;
         }
 
         // Soft delete the schedule
         $schedule->delete();
 
+        // Setelah delete, supaya schedule ini tidak ikut dihitung sebagai schedule yang masih berjalan
+        if ($closeAccess) {
+            $this->closeAccess($schedule);
+        }
+
         // Redirect back with a success message
         return redirect()
             ->route("schedules")
             ->with("success", "Schedule has been successfully deleted.");
+    }
+
+    /**
+     * Tutup flag access_menu karyawan dalam cakupan schedule yang dihapus, hanya
+     * untuk jenis schedule-nya (Goals tidak menutup PA dan sebaliknya), dan tidak
+     * untuk karyawan yang masih dicakup schedule lain yang sedang berjalan.
+     */
+    private function closeAccess(Schedule $schedule): void
+    {
+        $today = date("Y-m-d");
+
+        // Sudah lewat: flag-nya sudah ditutup saat berakhir (accesspa tetap dipakai kalibrasi)
+        if ($schedule->end_date < $today) {
+            return;
+        }
+
+        if ($schedule->event_type == "schedulepa") {
+            $coveredIds = PaScheduleAccess::coveredEmployeeIds();
+            $employees = PaScheduleAccess::constrainToSchedule(EmployeeAppraisal::query(), $schedule)->get();
+            $closed = ["createpa" => 0, "review360" => 0];
+
+            // Belum mulai: accesspa bisa milik periode sebelumnya, jangan disentuh
+            if ($schedule->start_date <= $today) {
+                $closed["accesspa"] = 0;
+            }
+        } elseif ($schedule->event_type == "goals" && $schedule->start_date <= $today) {
+            $coveredIds = collect();
+            Schedule::where("event_type", "goals")
+                ->where("start_date", "<=", $today)
+                ->where("end_date", ">=", $today)
+                ->get()
+                ->each(function ($other) use (&$coveredIds) {
+                    $coveredIds = $coveredIds->union(
+                        PaScheduleAccess::constrainToSchedule(Employee::query(), $other)->pluck("employee_id")->flip(),
+                    );
+                });
+            $employees = PaScheduleAccess::constrainToSchedule(Employee::query(), $schedule)->get();
+            $closed = ["goals" => 0, "doj" => 0];
+        } else {
+            return;
+        }
+
+        foreach ($employees as $employee) {
+            if ($coveredIds->has($employee->employee_id)) {
+                continue;
+            }
+
+            $accessMenu = json_decode($employee->access_menu ?? "", true) ?: [];
+            $employee->access_menu = json_encode(array_merge($accessMenu, $closed));
+            $employee->save();
+        }
     }
 
     function reminderDailySchedules()

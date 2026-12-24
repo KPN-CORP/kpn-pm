@@ -54,7 +54,7 @@
                 <div class="col-auto">
                     <div class="mb-3 mt-3">
                         <a href="{{ route('form.appraisal', Auth::user()->employee_id) }}"
-                            class="btn {{ isset($accessMenu) && isset($accessMenu['createpa']) && $accessMenu['createpa'] ? 'btn-primary shadow' : 'btn-outline-secondary disabled' }}"
+                            class="btn {{ $paOpen ? 'btn-primary shadow' : 'btn-outline-secondary disabled' }}"
                             onclick="showLoader()">{{ __('Initiate Appraisal') }}</a>
                     </div>
                 </div>
@@ -69,7 +69,7 @@
                     <div class="card">
                         <div class="card-header bg-white py-3 d-flex align-items-center justify-content-between">
                             <h4 class="m-0 font-weight-bold text-primary">Appraisal {{ $row->request->appraisal->period }}</h4>
-                            @if ($row->request->status == 'Pending' && count($row->request->approval) == 0 || $row->request->sendback_to == $row->request->employee_id)
+                            @if ($paOpen && $row->request->period == app(\App\Services\AppService::class)->appraisalPeriod() && ($row->request->status == 'Pending' && count($row->request->approval) == 0 || $row->request->sendback_to == $row->request->employee_id))
                                 <a class="btn btn-outline-warning fw-semibold rounded-pill"
                                     href="{{ route('edit.appraisal', $row->request->appraisal->id) }}">{{ __('Edit') }}</a>
                             @endif
